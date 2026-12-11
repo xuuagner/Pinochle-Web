@@ -1,0 +1,1370 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>Double-Deck Pinochle</title>
+<style>
+  :root {
+    --felt-dark: #0f3822;
+    --felt-main: #185233;
+    --felt-light: #216b43;
+    --gold: #f4c44e;
+    --cream: #faf6eb;
+    --panel-bg: rgba(10, 26, 17, 0.88);
+    --border-gold: rgba(244, 196, 78, 0.45);
+    --red-suit: #c92a2a;
+    --black-suit: #1c1e24;
+  }
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  html, body {
+    width: 100%;
+    height: 100%;
+    background: radial-gradient(circle at center, var(--felt-light) 0%, var(--felt-main) 55%, var(--felt-dark) 100%);
+    color: var(--cream);
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+    overflow: hidden;
+  }
+  #app {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 8px 12px;
+    gap: 6px;
+  }
+  /* Top Score & Rules Bar */
+  #hud {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    background: var(--panel-bg);
+    border: 1px solid var(--border-gold);
+    border-radius: 8px;
+    padding: 6px 12px;
+    font-size: 13px;
+    gap: 8px;
+  }
+  .score-box {
+    display: flex;
+    gap: 14px;
+    align-items: center;
+  }
+  .team-pill {
+    padding: 3px 9px;
+    border-radius: 5px;
+    background: rgba(255, 255, 255, 0.08);
+    font-weight: 600;
+  }
+  .team-pill.us { border-left: 3px solid #4dabf7; }
+  .team-pill.them { border-left: 3px solid #ff6b6b; }
+  .rules-tag {
+    font-size: 11px;
+    color: #cbd5e1;
+    background: rgba(0,0,0,0.35);
+    padding: 3px 8px;
+    border-radius: 4px;
+  }
+  .hud-btns {
+    display: flex;
+    gap: 6px;
+  }
+  button {
+    background: #234d36;
+    color: var(--cream);
+    border: 1px solid var(--border-gold);
+    border-radius: 5px;
+    padding: 5px 10px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: transform 0.08s ease, background 0.15s ease;
+  }
+  button:hover:not(:disabled) {
+    background: #2f6648;
+  }
+  button:active:not(:disabled) {
+    transform: scale(0.97);
+  }
+  button:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+  button.primary {
+    background: #d97706;
+    color: #fff;
+    border-color: #fbbf24;
+  }
+  button.primary:hover:not(:disabled) {
+    background: #b45309;
+  }
+
+  /* Table Layout */
+  #table {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 150px 1fr 150px;
+    grid-template-rows: 74px 1fr;
+    gap: 6px;
+    min-height: 0;
+  }
+  .seat {
+    background: rgba(8, 22, 14, 0.55);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 8px;
+    padding: 6px 8px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    text-align: center;
+    font-size: 12px;
+    position: relative;
+  }
+  .seat.active-turn {
+    border-color: var(--gold);
+    box-shadow: 0 0 12px rgba(244, 196, 78, 0.35);
+  }
+  .seat-name {
+    font-weight: 700;
+    color: var(--gold);
+    font-size: 13px;
+  }
+  .seat-meta {
+    font-size: 11px;
+    color: #d1fae5;
+    margin-top: 2px;
+  }
+  #seat-north { grid-column: 2; grid-row: 1; }
+  #seat-west  { grid-column: 1; grid-row: 2; }
+  #seat-east  { grid-column: 3; grid-row: 2; }
+
+  /* Center Trick / Action Arena */
+  #center-arena {
+    grid-column: 2;
+    grid-row: 2;
+    background: rgba(9, 28, 18, 0.48);
+    border: 1px solid rgba(244, 196, 78, 0.25);
+    border-radius: 12px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px;
+    position: relative;
+    min-height: 0;
+  }
+  #status-banner {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--gold);
+    text-align: center;
+    background: rgba(0, 0, 0, 0.45);
+    padding: 4px 12px;
+    border-radius: 20px;
+  }
+
+  /* Trick Slots */
+  #trick-grid {
+    display: grid;
+    grid-template-columns: 74px 74px 74px;
+    grid-template-rows: 86px 86px;
+    gap: 6px;
+    align-items: center;
+    justify-items: center;
+    margin: auto 0;
+  }
+  .trick-slot {
+    width: 64px;
+    height: 86px;
+    border: 1px dashed rgba(255, 255, 255, 0.2);
+    border-radius: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 10px;
+    color: rgba(255, 255, 255, 0.35);
+  }
+  #slot-north { grid-column: 2; grid-row: 1; }
+  #slot-west  { grid-column: 1; grid-row: 1 / span 2; }
+  #slot-east  { grid-column: 3; grid-row: 1 / span 2; }
+  #slot-south { grid-column: 2; grid-row: 2; }
+
+  /* Interactive Controls Overlay inside Center Arena */
+  #action-box {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    justify-content: center;
+    align-items: center;
+    background: var(--panel-bg);
+    border: 1px solid var(--border-gold);
+    padding: 7px 10px;
+    border-radius: 8px;
+    z-index: 5;
+  }
+
+  /* Player Hand */
+  #hand-area {
+    background: var(--panel-bg);
+    border: 1px solid var(--border-gold);
+    border-radius: 10px;
+    padding: 6px 10px 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+  #hand-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 12px;
+  }
+  #hand-cards {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 4px;
+    min-height: 92px;
+  }
+
+  /* Playing Cards */
+  .card {
+    width: 54px;
+    height: 82px;
+    background: #ffffff;
+    border-radius: 6px;
+    border: 1.5px solid #cbd5e1;
+    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.45);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 4px 5px;
+    font-weight: 800;
+    cursor: pointer;
+    transition: transform 0.12s ease, box-shadow 0.12s ease, opacity 0.12s ease;
+    position: relative;
+  }
+  .card.red { color: var(--red-suit); }
+  .card.black { color: var(--black-suit); }
+  .card .corner {
+    font-size: 13px;
+    line-height: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .card .center-pip {
+    font-size: 22px;
+    text-align: center;
+    line-height: 1;
+  }
+  .card .pt-badge {
+    position: absolute;
+    bottom: 2px;
+    right: 4px;
+    font-size: 9px;
+    color: #64748b;
+    font-weight: 700;
+  }
+  .card.playable:hover {
+    transform: translateY(-8px);
+    box-shadow: 0 6px 14px rgba(244, 196, 78, 0.55);
+    border-color: var(--gold);
+  }
+  .card.selected {
+    transform: translateY(-12px);
+    border: 2px solid #f59e0b;
+    box-shadow: 0 0 12px rgba(245, 158, 11, 0.85);
+  }
+  .card.disabled {
+    opacity: 0.48;
+    cursor: not-allowed;
+  }
+  .card.mini {
+    width: 58px;
+    height: 82px;
+    cursor: default;
+  }
+
+  /* Modal for Meld & Hand Summary / Rules */
+  #modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.72);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 50;
+    padding: 14px;
+  }
+  #modal-card {
+    background: #102a1c;
+    border: 2px solid var(--gold);
+    border-radius: 12px;
+    max-width: 540px;
+    width: 100%;
+    padding: 16px 18px;
+    color: var(--cream);
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.75);
+    max-height: 88vh;
+    overflow-y: auto;
+  }
+  #modal-card h2 {
+    color: var(--gold);
+    font-size: 18px;
+    margin-bottom: 8px;
+  }
+  #modal-body {
+    font-size: 13px;
+    line-height: 1.5;
+    margin-bottom: 14px;
+  }
+  .meld-list {
+    background: rgba(0, 0, 0, 0.32);
+    border-radius: 6px;
+    padding: 8px 10px;
+    margin: 6px 0;
+  }
+  .badge-save {
+    color: #4ade80;
+    font-weight: 700;
+  }
+  .badge-nosave {
+    color: #f87171;
+    font-weight: 700;
+  }
+
+  @media (max-width: 720px) {
+    #table {
+      grid-template-columns: 105px 1fr 105px;
+      grid-template-rows: 62px 1fr;
+    }
+    .card {
+      width: 44px;
+      height: 68px;
+      padding: 3px 4px;
+    }
+    .card .corner { font-size: 11px; }
+    .card .center-pip { font-size: 17px; }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <!-- Top HUD -->
+  <div id="hud">
+    <div class="score-box">
+      <div class="team-pill us">US (You &amp; North): <span id="score-us">0</span> / 350</div>
+      <div class="team-pill them">THEM (West &amp; East): <span id="score-them">0</span> / 350</div>
+    </div>
+    <div class="rules-tag" id="contract-display">Contract: — | Trump: —</div>
+    <div class="hud-btns">
+      <button id="btn-meld-view" type="button" disabled>Meld Breakdown</button>
+      <button id="btn-rules" type="button">House Rules</button>
+      <button id="btn-new-game" type="button">New Match</button>
+    </div>
+  </div>
+
+  <!-- 4-Player Table -->
+  <div id="table">
+    <div class="seat" id="seat-north">
+      <div class="seat-name">NORTH (Partner)</div>
+      <div class="seat-meta" id="meta-north">Cards: 20 | Meld: —</div>
+    </div>
+
+    <div class="seat" id="seat-west">
+      <div class="seat-name">WEST</div>
+      <div class="seat-meta" id="meta-west">Cards: 20 | Meld: —</div>
+    </div>
+
+    <div id="center-arena">
+      <div id="status-banner">Dealing Double-Deck Pinochle...</div>
+
+      <div id="trick-grid">
+        <div class="trick-slot" id="slot-north">NORTH</div>
+        <div class="trick-slot" id="slot-west">WEST</div>
+        <div class="trick-slot" id="slot-east">EAST</div>
+        <div class="trick-slot" id="slot-south">YOU</div>
+      </div>
+
+      <div id="action-box"></div>
+    </div>
+
+    <div class="seat" id="seat-east">
+      <div class="seat-name">EAST</div>
+      <div class="seat-meta" id="meta-east">Cards: 20 | Meld: —</div>
+    </div>
+  </div>
+
+  <!-- Player Hand -->
+  <div id="hand-area">
+    <div id="hand-header">
+      <span id="hand-info">Your Hand (20 cards) — Est. Meld: 0</span>
+      <span id="trick-pts-info">Hand Trick Pts — US: 0 | THEM: 0 (Last Trick = 2)</span>
+    </div>
+    <div id="hand-cards"></div>
+  </div>
+</div>
+
+<!-- Modal -->
+<div id="modal-backdrop">
+  <div id="modal-card">
+    <h2 id="modal-title">Summary</h2>
+    <div id="modal-body"></div>
+    <div style="text-align:right;">
+      <button id="modal-close" class="primary" type="button">Continue</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  // =========================================================================
+  // DOUBLE-DECK PINOCHLE ENGINE (YOUR EXACT HOUSE RULES)
+  // - 80-card double deck (A, 10, K, Q, J x 4 copies per suit; no 9s)
+  // - Bid: 50 minimum, game goes to 350
+  // - Counters: A, 10, K = 1 pt each (48 pts) + Last Trick = 2 pts (50 total)
+  // - Save rule: Must have >= 20 meld to save trick points!
+  // =========================================================================
+
+  const SUITS = ["S", "H", "C", "D"];
+  const SUIT_META = {
+    S: { symbol: "♠", name: "Spades", color: "black" },
+    H: { symbol: "♥", name: "Hearts", color: "red" },
+    C: { symbol: "♣", name: "Clubs", color: "black" },
+    D: { symbol: "♦", name: "Diamonds", color: "red" }
+  };
+
+  // Rank power order: A (4) > 10 (3) > K (2) > Q (1) > J (0)
+  const RANKS = ["J", "Q", "K", "10", "A"];
+  const RANK_POWER = { J: 0, Q: 1, K: 2, "10": 3, A: 4 };
+  const CARD_POINTS = { A: 1, "10": 1, K: 1, Q: 0, J: 0 };
+
+  // Seats: 0 = South (You), 1 = West, 2 = North (Partner), 3 = East
+  const SEAT_NAMES = ["You (South)", "West", "North (Partner)", "East"];
+  const SEAT_IDS = ["south", "west", "north", "east"];
+
+  const state = {
+    scores: { us: 0, them: 0 },
+    dealer: 3, // East deals first -> South bids first
+    phase: "BIDDING", // BIDDING, TRUMP_SELECT, PASS_TO_BIDDER, PASS_BACK, MELD_SHOW, TRICK_PLAY, HAND_OVER, MATCH_OVER
+    hands: [[], [], [], []],
+    melds: [null, null, null, null],
+    bid: {
+      high: 49,
+      winner: -1,
+      passed: [false, false, false, false],
+      turn: 0,
+      history: []
+    },
+    trump: null,
+    selectedIndices: new Set(),
+    passedCardsCache: [],
+    trick: [], // [{ seat, card }]
+    leadSeat: 0,
+    turn: 0,
+    trickNumber: 1,
+    trickPts: { us: 0, them: 0 },
+    aiTimer: null
+  };
+
+  // DOM Refs
+  const elScoreUs = document.getElementById("score-us");
+  const elScoreThem = document.getElementById("score-them");
+  const elContract = document.getElementById("contract-display");
+  const elBanner = document.getElementById("status-banner");
+  const elActionBox = document.getElementById("action-box");
+  const elHandCards = document.getElementById("hand-cards");
+  const elHandInfo = document.getElementById("hand-info");
+  const elTrickPtsInfo = document.getElementById("trick-pts-info");
+  const btnMeldView = document.getElementById("btn-meld-view");
+
+  // Modal helpers
+  const modalBackdrop = document.getElementById("modal-backdrop");
+  const modalTitle = document.getElementById("modal-title");
+  const modalBody = document.getElementById("modal-body");
+  const modalClose = document.getElementById("modal-close");
+  let onModalCloseCallback = null;
+
+  function showModal(title, html, btnLabel = "Continue", onClose = null) {
+    modalTitle.textContent = title;
+    modalBody.innerHTML = html;
+    modalClose.textContent = btnLabel;
+    onModalCloseCallback = onClose;
+    modalBackdrop.style.display = "flex";
+  }
+
+  modalClose.addEventListener("click", () => {
+    modalBackdrop.style.display = "none";
+    if (onModalCloseCallback) {
+      const cb = onModalCloseCallback;
+      onModalCloseCallback = null;
+      cb();
+    }
+  });
+
+  document.getElementById("btn-rules").addEventListener("click", () => {
+    showModal(
+      "Double-Deck Pinochle — House Rules",
+      `<div class="meld-list">
+        <p><strong>1. Deck &amp; Deal:</strong> 80-card double deck (4 copies each of A, 10, K, Q, J in all 4 suits; 20 cards per player).</p>
+        <p><strong>2. Bidding &amp; Game Target:</strong> Minimum opening bid is <strong>50</strong>. First partnership to reach <strong>350 points</strong> wins the match (bidding team wins ties on the final hand).</p>
+        <p><strong>3. Passing:</strong> After naming trump, the bidder's partner passes 4 cards to the bidder, and the bidder passes 4 cards back before meld is scored.</p>
+        <p><strong>4. Trick Counters (50 pts total):</strong> Every <strong>Ace, 10, and King</strong> taken in tricks is worth <strong>1 point</strong> (48 pts total), plus <strong>2 points for winning the last trick</strong>.</p>
+        <p><strong>5. 20-Meld Save Rule:</strong> A team MUST have at least <strong>20 meld points</strong> to keep their trick points! If a team has less than 20 meld, their trick points drop to 0 for that hand.</p>
+        <p><strong>6. Making the Bid:</strong> The bidding team must reach <code>Bid - Team Meld</code> in trick points (and at least 20 meld to save). Otherwise they are <strong>SET</strong> (lose the bid amount and keep 0 trick points).</p>
+      </div>`,
+      "Got It"
+    );
+  });
+
+  document.getElementById("btn-new-game").addEventListener("click", () => {
+    clearTimeout(state.aiTimer);
+    state.scores = { us: 0, them: 0 };
+    state.dealer = 3;
+    startNewHand();
+  });
+
+  btnMeldView.addEventListener("click", () => {
+    if (!state.melds[0]) return;
+    showModal("Hand Meld Breakdown", buildMeldSummaryHTML(), "Close");
+  });
+
+  // =========================================================================
+  // DECK & MELD EVALUATION
+  // =========================================================================
+  function buildDoubleDeck() {
+    const deck = [];
+    let uid = 1;
+    for (let copy = 0; copy < 4; copy++) {
+      for (const suit of SUITS) {
+        for (const rank of RANKS) {
+          deck.push({ id: uid++, suit, rank });
+        }
+      }
+    }
+    for (let i = deck.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [deck[i], deck[j]] = [deck[j], deck[i]];
+    }
+    return deck;
+  }
+
+  function sortHand(hand, trump = null) {
+    const suitOrder = trump
+      ? [trump, ...SUITS.filter((s) => s !== trump)]
+      : ["S", "H", "C", "D"];
+    hand.sort((a, b) => {
+      const sDiff = suitOrder.indexOf(a.suit) - suitOrder.indexOf(b.suit);
+      if (sDiff !== 0) return sDiff;
+      return RANK_POWER[b.rank] - RANK_POWER[a.rank];
+    });
+  }
+
+  // Standard Double-Deck Pinochle Meld Table (scaled to 50-min / 350-target points)
+  function evaluateMeld(hand, trump) {
+    const counts = {};
+    for (const s of SUITS) {
+      counts[s] = { A: 0, "10": 0, K: 0, Q: 0, J: 0 };
+    }
+    for (const c of hand) {
+      counts[c.suit][c.rank]++;
+    }
+
+    const items = [];
+    let total = 0;
+
+    // 1. Trump Runs & Extra Trump Marriages
+    if (trump) {
+      const t = counts[trump];
+      const runs = Math.min(t.A, t["10"], t.K, t.Q, t.J);
+      if (runs > 0) {
+        const runPts = [0, 15, 150, 300, 450][runs];
+        items.push({ label: `${runs === 1 ? "Trump Run" : runs + "x Trump Run"}`, pts: runPts });
+        total += runPts;
+      }
+      // Extra K+Q in trump beyond runs
+      const extraMarriages = Math.min(t.K - runs, t.Q - runs);
+      if (extraMarriages > 0) {
+        const pts = extraMarriages * 4;
+        items.push({ label: `${extraMarriages}x Royal Marriage (${SUIT_META[trump].symbol})`, pts });
+        total += pts;
+      }
+    }
+
+    // 2. Non-Trump Marriages
+    for (const s of SUITS) {
+      if (s === trump) continue;
+      const m = Math.min(counts[s].K, counts[s].Q);
+      if (m > 0) {
+        const pts = m * 2;
+        items.push({ label: `${m}x Marriage (${SUIT_META[s].symbol})`, pts });
+        total += pts;
+      }
+    }
+
+    // 3. Pinochles (Q♠ + J♦)
+    const pinochles = Math.min(counts.S.Q, counts.D.J);
+    if (pinochles > 0) {
+      const pPts = [0, 4, 30, 60, 90][pinochles];
+      items.push({ label: `${pinochles === 1 ? "Pinochle" : pinochles + "x Pinochle"}`, pts: pPts });
+      total += pPts;
+    }
+
+    // 4. Arounds (4-of-a-kind across all 4 suits)
+    const aroundDefs = [
+      { rank: "A", name: "Aces Around", table: [0, 10, 100, 200, 300] },
+      { rank: "K", name: "Kings Around", table: [0, 8, 80, 160, 240] },
+      { rank: "Q", name: "Queens Around", table: [0, 6, 60, 120, 180] },
+      { rank: "J", name: "Jacks Around", table: [0, 4, 40, 80, 120] }
+    ];
+    for (const def of aroundDefs) {
+      const sets = Math.min(
+        counts.S[def.rank],
+        counts.H[def.rank],
+        counts.C[def.rank],
+        counts.D[def.rank]
+      );
+      if (sets > 0) {
+        const pts = def.table[sets];
+        items.push({ label: `${sets === 1 ? def.name : sets + "x " + def.name}`, pts });
+        total += pts;
+      }
+    }
+
+    return { total, items };
+  }
+
+  function estimateBestTrumpAndBid(hand) {
+    let bestTrump = "S";
+    let bestScore = -1;
+    let bestMeld = 0;
+
+    for (const s of SUITS) {
+      const meldObj = evaluateMeld(hand, s);
+      // Estimate trick-taking strength in suit s
+      let trumpCount = 0;
+      let aces = 0;
+      for (const c of hand) {
+        if (c.suit === s) trumpCount++;
+        if (c.rank === "A") aces++;
+      }
+      const trickEst = Math.min(28, trumpCount * 2.4 + aces * 1.8);
+      const totalEst = meldObj.total + trickEst;
+      if (totalEst > bestScore) {
+        bestScore = totalEst;
+        bestTrump = s;
+        bestMeld = meldObj.total;
+      }
+    }
+
+    // AI requires strong meld or length before bidding above 50
+    let maxBid = 0;
+    if (bestScore >= 52) {
+      maxBid = Math.min(120, Math.floor(bestScore));
+    }
+    return { bestTrump, bestMeld, maxBid };
+  }
+
+  // =========================================================================
+  // HAND LIFECYCLE
+  // =========================================================================
+  function startNewHand() {
+    clearTimeout(state.aiTimer);
+    state.dealer = (state.dealer + 1) % 4;
+    const deck = buildDoubleDeck();
+    for (let i = 0; i < 4; i++) {
+      state.hands[i] = deck.slice(i * 20, (i + 1) * 20);
+      sortHand(state.hands[i]);
+      state.melds[i] = null;
+    }
+
+    state.trump = null;
+    state.selectedIndices.clear();
+    state.trick = [];
+    state.trickNumber = 1;
+    state.trickPts = { us: 0, them: 0 };
+    btnMeldView.disabled = true;
+
+    const firstBidder = (state.dealer + 1) % 4;
+    state.bid = {
+      high: 49,
+      winner: -1,
+      passed: [false, false, false, false],
+      turn: firstBidder,
+      history: []
+    };
+
+    state.phase = "BIDDING";
+    clearTrickSlots();
+    updateUI();
+    processTurn();
+  }
+
+  function clearTrickSlots() {
+    for (let i = 0; i < 4; i++) {
+      const slot = document.getElementById(`slot-${SEAT_IDS[i]}`);
+      slot.innerHTML = SEAT_NAMES[i].split(" ")[0].toUpperCase();
+    }
+  }
+
+  function processTurn() {
+    clearTimeout(state.aiTimer);
+    updateUI();
+
+    if (state.phase === "BIDDING") {
+      const activeCount = state.bid.passed.filter((p) => !p).length;
+      if (activeCount === 1 && state.bid.winner !== -1) {
+        finishBidding();
+        return;
+      }
+      if (activeCount === 0) {
+        // Everyone passed on 50 -> dealer is stuck with 50!
+        state.bid.high = 50;
+        state.bid.winner = state.dealer;
+        finishBidding();
+        return;
+      }
+
+      // Advance to next non-passed player
+      while (state.bid.passed[state.bid.turn]) {
+        state.bid.turn = (state.bid.turn + 1) % 4;
+      }
+      updateUI();
+
+      if (state.bid.turn !== 0) {
+        state.aiTimer = setTimeout(() => aiBidAction(state.bid.turn), 650);
+      }
+    } else if (state.phase === "TRUMP_SELECT") {
+      if (state.bid.winner !== 0) {
+        state.aiTimer = setTimeout(() => {
+          const { bestTrump } = estimateBestTrumpAndBid(state.hands[state.bid.winner]);
+          selectTrump(bestTrump);
+        }, 700);
+      }
+    } else if (state.phase === "PASS_TO_BIDDER") {
+      const partner = (state.bid.winner + 2) % 4;
+      if (partner !== 0) {
+        state.aiTimer = setTimeout(() => aiPassToBidder(partner), 750);
+      }
+    } else if (state.phase === "PASS_BACK") {
+      if (state.bid.winner !== 0) {
+        state.aiTimer = setTimeout(() => aiPassBack(state.bid.winner), 750);
+      }
+    } else if (state.phase === "TRICK_PLAY") {
+      if (state.turn !== 0) {
+        state.aiTimer = setTimeout(() => aiPlayCard(state.turn), 650);
+      }
+    }
+  }
+
+  // =========================================================================
+  // BIDDING & PASSING
+  // =========================================================================
+  function nextBidAmount(currentHigh) {
+    if (currentHigh < 50) return 50;
+    if (currentHigh < 60) return currentHigh + 1;
+    return currentHigh + 5;
+  }
+
+  function submitBid(seat, amount) {
+    if (amount === "PASS") {
+      state.bid.passed[seat] = true;
+      state.bid.history.push(`${SEAT_NAMES[seat]} passed`);
+    } else {
+      state.bid.high = amount;
+      state.bid.winner = seat;
+      state.bid.history.push(`${SEAT_NAMES[seat]} bid ${amount}`);
+    }
+    state.bid.turn = (seat + 1) % 4;
+    processTurn();
+  }
+
+  function aiBidAction(seat) {
+    const { maxBid } = estimateBestTrumpAndBid(state.hands[seat]);
+    const partner = (seat + 2) % 4;
+    const nextBid = nextBidAmount(state.bid.high);
+
+    // Don't overbid partner unnecessarily unless holding a monster hand
+    if (state.bid.winner === partner && nextBid > 55 && maxBid < nextBid + 15) {
+      submitBid(seat, "PASS");
+      return;
+    }
+
+    if (maxBid >= nextBid) {
+      submitBid(seat, nextBid);
+    } else {
+      submitBid(seat, "PASS");
+    }
+  }
+
+  function finishBidding() {
+    state.phase = "TRUMP_SELECT";
+    updateUI();
+    processTurn();
+  }
+
+  function selectTrump(suit) {
+    state.trump = suit;
+    for (let i = 0; i < 4; i++) {
+      sortHand(state.hands[i], state.trump);
+    }
+    state.phase = "PASS_TO_BIDDER";
+    state.selectedIndices.clear();
+    updateUI();
+    processTurn();
+  }
+
+  // Partner passes 4 cards to the winning bidder
+  function aiPassToBidder(partnerSeat) {
+    const hand = state.hands[partnerSeat];
+    const trump = state.trump;
+    // Score cards for usefulness to bidder: trump > Aces > Pinochle/meld pieces > low non-trump
+    const scored = hand.map((card, idx) => {
+      let val = 0;
+      if (card.suit === trump) val += 50 + RANK_POWER[card.rank] * 4;
+      if (card.rank === "A") val += 30;
+      if ((card.suit === "S" && card.rank === "Q") || (card.suit === "D" && card.rank === "J")) val += 18;
+      if (card.rank === "10") val += 10;
+      return { idx, val };
+    });
+    scored.sort((a, b) => b.val - a.val);
+    const chosenIndices = scored.slice(0, 4).map((x) => x.idx);
+    executePass(partnerSeat, state.bid.winner, chosenIndices, "PASS_BACK");
+  }
+
+  // Bidder passes 4 unwanted cards back to partner
+  function aiPassBack(bidderSeat) {
+    const hand = state.hands[bidderSeat];
+    const trump = state.trump;
+    // Keep all trump, Aces, and cards contributing to meld; shed lowest non-trump
+    const baseMeld = evaluateMeld(hand, trump).total;
+    const scored = hand.map((card, idx) => {
+      if (card.suit === trump) return { idx, keepVal: 999 };
+      const without = hand.filter((_, i) => i !== idx);
+      const newMeld = evaluateMeld(without, trump).total;
+      const meldDrop = baseMeld - newMeld;
+      const keepVal = meldDrop * 10 + (card.rank === "A" ? 40 : RANK_POWER[card.rank] * 3);
+      return { idx, keepVal };
+    });
+    scored.sort((a, b) => a.keepVal - b.keepVal);
+    const chosenIndices = scored.slice(0, 4).map((x) => x.idx);
+    executePass(bidderSeat, (bidderSeat + 2) % 4, chosenIndices, "MELD_SHOW");
+  }
+
+  function executePass(fromSeat, toSeat, indicesArr, nextPhase) {
+    const sortedDesc = [...indicesArr].sort((a, b) => b - a);
+    const moved = [];
+    for (const idx of sortedDesc) {
+      moved.push(state.hands[fromSeat].splice(idx, 1)[0]);
+    }
+    state.hands[toSeat].push(...moved);
+    sortHand(state.hands[fromSeat], state.trump);
+    sortHand(state.hands[toSeat], state.trump);
+    state.selectedIndices.clear();
+
+    if (nextPhase === "MELD_SHOW") {
+      scoreAllMeldsAndStartPlay();
+    } else {
+      state.phase = nextPhase;
+      updateUI();
+      processTurn();
+    }
+  }
+
+  function scoreAllMeldsAndStartPlay() {
+    for (let i = 0; i < 4; i++) {
+      state.melds[i] = evaluateMeld(state.hands[i], state.trump);
+    }
+    btnMeldView.disabled = false;
+    state.phase = "TRICK_PLAY";
+    state.leadSeat = state.bid.winner;
+    state.turn = state.bid.winner;
+    updateUI();
+
+    showModal(
+      `Meld Declared — Trump: ${SUIT_META[state.trump].name} ${SUIT_META[state.trump].symbol}`,
+      buildMeldSummaryHTML(),
+      "Start Trick Play",
+      () => processTurn()
+    );
+  }
+
+  function buildMeldSummaryHTML() {
+    const usMeld = state.melds[0].total + state.melds[2].total;
+    const themMeld = state.melds[1].total + state.melds[3].total;
+    const usSave = usMeld >= 20
+      ? `<span class="badge-save">SAVED (>= 20 Meld)</span>`
+      : `<span class="badge-nosave">NOT SAVED (< 20 Meld — Trick pts won't count!)</span>`;
+    const themSave = themMeld >= 20
+      ? `<span class="badge-save">SAVED (>= 20 Meld)</span>`
+      : `<span class="badge-nosave">NOT SAVED (< 20 Meld — Trick pts won't count!)</span>`;
+
+    const seatBlock = (idx) => {
+      const m = state.melds[idx];
+      const list = m.items.length
+        ? m.items.map((it) => `${it.label} (+${it.pts})`).join(", ")
+        : "No meld";
+      return `<p><strong>${SEAT_NAMES[idx]}:</strong> ${m.total} pts — <em>${list}</em></p>`;
+    };
+
+    const bidderTeam = state.bid.winner % 2 === 0 ? "US" : "THEM";
+    const bidderMeld = bidderTeam === "US" ? usMeld : themMeld;
+    const neededTricks = Math.max(0, state.bid.high - bidderMeld);
+
+    return `
+      <div class="meld-list">
+        ${seatBlock(0)}
+        ${seatBlock(2)}
+        <p style="margin-top:6px;"><strong>US Total Meld: ${usMeld}</strong> &rarr; ${usSave}</p>
+      </div>
+      <div class="meld-list">
+        ${seatBlock(1)}
+        ${seatBlock(3)}
+        <p style="margin-top:6px;"><strong>THEM Total Meld: ${themMeld}</strong> &rarr; ${themSave}</p>
+      </div>
+      <p><strong>Contract:</strong> ${SEAT_NAMES[state.bid.winner]} bid <strong>${state.bid.high}</strong> (${bidderTeam}). Needs <strong>${neededTricks} trick points</strong> (and &ge;20 meld) to make the bid.</p>
+    `;
+  }
+
+  // =========================================================================
+  // TRICK-TAKING RULES & LEGAL PLAY VALIDATION
+  // =========================================================================
+  function getTrickWinner(trick, trump) {
+    const leadSuit = trick[0].card.suit;
+    let best = trick[0];
+
+    for (let i = 1; i < trick.length; i++) {
+      const cur = trick[i];
+      const bestIsTrump = best.card.suit === trump;
+      const curIsTrump = cur.card.suit === trump;
+
+      if (curIsTrump && !bestIsTrump) {
+        best = cur;
+      } else if (curIsTrump && bestIsTrump) {
+        // Strictly higher rank beats earlier identical copy
+        if (RANK_POWER[cur.card.rank] > RANK_POWER[best.card.rank]) {
+          best = cur;
+        }
+      } else if (!curIsTrump && !bestIsTrump && cur.card.suit === leadSuit) {
+        if (RANK_POWER[cur.card.rank] > RANK_POWER[best.card.rank]) {
+          best = cur;
+        }
+      }
+    }
+    return best;
+  }
+
+  function getLegalCardIndices(hand, trick, trump) {
+    if (trick.length === 0) {
+      return hand.map((_, i) => i);
+    }
+    const leadSuit = trick[0].card.suit;
+    const currentWinner = getTrickWinner(trick, trump);
+
+    const sameSuitIndices = [];
+    const trumpIndices = [];
+
+    hand.forEach((c, idx) => {
+      if (c.suit === leadSuit) sameSuitIndices.push(idx);
+      if (c.suit === trump) trumpIndices.push(idx);
+    });
+
+    // 1. Must follow lead suit if possible; must beat current winner if able in lead suit
+    if (sameSuitIndices.length > 0) {
+      if (currentWinner.card.suit === leadSuit) {
+        const beating = sameSuitIndices.filter(
+          (idx) => RANK_POWER[hand[idx].rank] > RANK_POWER[currentWinner.card.rank]
+        );
+        if (beating.length > 0) return beating;
+      }
+      return sameSuitIndices;
+    }
+
+    // 2. Void in lead suit -> must play trump if able; must over-trump if trump already played
+    if (trumpIndices.length > 0) {
+      if (currentWinner.card.suit === trump) {
+        const overTrumps = trumpIndices.filter(
+          (idx) => RANK_POWER[hand[idx].rank] > RANK_POWER[currentWinner.card.rank]
+        );
+        if (overTrumps.length > 0) return overTrumps;
+      }
+      return trumpIndices;
+    }
+
+    // 3. Void in both lead suit and trump -> play anything
+    return hand.map((_, i) => i);
+  }
+
+  function playCardFromHand(seat, handIdx) {
+    const card = state.hands[seat].splice(handIdx, 1)[0];
+    state.trick.push({ seat, card });
+
+    const slot = document.getElementById(`slot-${SEAT_IDS[seat]}`);
+    slot.innerHTML = renderCardHTML(card, false, false, true);
+
+    if (state.trick.length < 4) {
+      state.turn = (seat + 1) % 4;
+      updateUI();
+      processTurn();
+    } else {
+      // Resolve completed trick after a brief pause
+      updateUI();
+      state.aiTimer = setTimeout(resolveTrick, 850);
+    }
+  }
+
+  function aiPlayCard(seat) {
+    const hand = state.hands[seat];
+    const legal = getLegalCardIndices(hand, state.trick, state.trump);
+    let chosen = legal[0];
+
+    if (state.trick.length === 0) {
+      // Leading: lead non-trump Aces first, then strong trump, then low cards
+      const nonTrumpAces = legal.filter((i) => hand[i].rank === "A" && hand[i].suit !== state.trump);
+      if (nonTrumpAces.length > 0) {
+        chosen = nonTrumpAces[0];
+      } else {
+        chosen = legal[legal.length - 1];
+      }
+    } else {
+      const winner = getTrickWinner(state.trick, state.trump);
+      const partnerWinning = winner.seat % 2 === seat % 2;
+
+      if (partnerWinning && state.trick.length === 3) {
+        // Partner already has the trick locked up -> throw a counter (A, 10, K) if safe
+        const counters = legal.filter((i) => CARD_POINTS[hand[i].rank] > 0 && hand[i].suit !== state.trump);
+        chosen = counters.length > 0 ? counters[0] : legal[legal.length - 1];
+      } else {
+        // Try to win with cheapest winning card, otherwise slough lowest non-counter
+        const winningCards = legal.filter((i) => {
+          const testTrick = [...state.trick, { seat, card: hand[i] }];
+          return getTrickWinner(testTrick, state.trump).seat === seat;
+        });
+        if (winningCards.length > 0) {
+          chosen = winningCards[winningCards.length - 1];
+        } else {
+          const nonCounters = legal.filter((i) => CARD_POINTS[hand[i].rank] === 0);
+          chosen = nonCounters.length > 0 ? nonCounters[nonCounters.length - 1] : legal[legal.length - 1];
+        }
+      }
+    }
+
+    playCardFromHand(seat, chosen);
+  }
+
+  function resolveTrick() {
+    const winner = getTrickWinner(state.trick, state.trump);
+    let pts = 0;
+    for (const play of state.trick) {
+      pts += CARD_POINTS[play.card.rank];
+    }
+    const isLastTrick = state.trickNumber === 20;
+    if (isLastTrick) {
+      pts += 2; // Last trick is worth 2 points!
+    }
+
+    const teamKey = winner.seat % 2 === 0 ? "us" : "them";
+    state.trickPts[teamKey] += pts;
+
+    clearTrickSlots();
+    state.trick = [];
+
+    if (isLastTrick) {
+      finishHand();
+    } else {
+      state.trickNumber++;
+      state.leadSeat = winner.seat;
+      state.turn = winner.seat;
+      updateUI();
+      processTurn();
+    }
+  }
+
+  // =========================================================================
+  // HAND & MATCH SCORING (WITH 20-MELD SAVE RULE & 350 TARGET)
+  // =========================================================================
+  function finishHand() {
+    state.phase = "HAND_OVER";
+    const usMeld = state.melds[0].total + state.melds[2].total;
+    const themMeld = state.melds[1].total + state.melds[3].total;
+
+    const usSaved = usMeld >= 20;
+    const themSaved = themMeld >= 20;
+
+    const usEffectiveTricks = usSaved ? state.trickPts.us : 0;
+    const themEffectiveTricks = themSaved ? state.trickPts.them : 0;
+
+    const bidderIsUs = state.bid.winner % 2 === 0;
+    const bidAmt = state.bid.high;
+
+    let usHandDelta = 0;
+    let themHandDelta = 0;
+    let contractOutcome = "";
+
+    if (bidderIsUs) {
+      const totalUs = usMeld + usEffectiveTricks;
+      if (usSaved && totalUs >= bidAmt) {
+        usHandDelta = totalUs;
+        contractOutcome = `US MADE THE ${bidAmt} BID! (+${totalUs})`;
+      } else {
+        usHandDelta = -bidAmt;
+        contractOutcome = !usSaved
+          ? `US SET! Failed 20-meld save rule (-${bidAmt})`
+          : `US SET! Scored ${totalUs} vs ${bidAmt} bid (-${bidAmt})`;
+      }
+      themHandDelta = themMeld + themEffectiveTricks;
+    } else {
+      const totalThem = themMeld + themEffectiveTricks;
+      if (themSaved && totalThem >= bidAmt) {
+        themHandDelta = totalThem;
+        contractOutcome = `THEM MADE THE ${bidAmt} BID! (+${totalThem})`;
+      } else {
+        themHandDelta = -bidAmt;
+        contractOutcome = !themSaved
+          ? `THEM SET! Failed 20-meld save rule (-${bidAmt})`
+          : `THEM SET! Scored ${totalThem} vs ${bidAmt} bid (-${bidAmt})`;
+      }
+      usHandDelta = usMeld + usEffectiveTricks;
+    }
+
+    state.scores.us += usHandDelta;
+    state.scores.them += themHandDelta;
+    updateUI();
+
+    // Check 350 Game Target
+    const usWon = state.scores.us >= 350;
+    const themWon = state.scores.them >= 350;
+    let matchOver = false;
+    let winnerMsg = "";
+
+    if (usWon || themWon) {
+      matchOver = true;
+      if (usWon && themWon) {
+        // Bidding team wins on the final hand if both cross 350
+        winnerMsg = bidderIsUs
+          ? "VICTORY! Both teams crossed 350, and US won as the bidding team!"
+          : "DEFEAT! Both teams crossed 350, and THEM won as the bidding team.";
+      } else if (usWon) {
+        winnerMsg = "VICTORY! US reached 350 points first!";
+      } else {
+        winnerMsg = "DEFEAT! THEM reached 350 points first.";
+      }
+    }
+
+    const summaryHTML = `
+      <p style="font-size:15px; color:#fbbf24; font-weight:700; margin-bottom:8px;">${contractOutcome}</p>
+      <div class="meld-list">
+        <p><strong>US (You &amp; North):</strong></p>
+        <p>&bull; Meld: <strong>${usMeld}</strong> (${usSaved ? '<span class="badge-save">SAVED</span>' : '<span class="badge-nosave">NO SAVE &lt;20</span>'})</p>
+        <p>&bull; Trick Counters: ${state.trickPts.us} &rarr; Counted: <strong>${usEffectiveTricks}</strong></p>
+        <p>&bull; Hand Net: <strong>${usHandDelta >= 0 ? "+" + usHandDelta : usHandDelta}</strong> | Match Total: <strong>${state.scores.us} / 350</strong></p>
+      </div>
+      <div class="meld-list">
+        <p><strong>THEM (West &amp; East):</strong></p>
+        <p>&bull; Meld: <strong>${themMeld}</strong> (${themSaved ? '<span class="badge-save">SAVED</span>' : '<span class="badge-nosave">NO SAVE &lt;20</span>'})</p>
+        <p>&bull; Trick Counters: ${state.trickPts.them} &rarr; Counted: <strong>${themEffectiveTricks}</strong></p>
+        <p>&bull; Hand Net: <strong>${themHandDelta >= 0 ? "+" + themHandDelta : themHandDelta}</strong> | Match Total: <strong>${state.scores.them} / 350</strong></p>
+      </div>
+      ${matchOver ? `<p style="font-size:15px; color:#4ade80; font-weight:700; margin-top:8px;">${winnerMsg}</p>` : ""}
+    `;
+
+    showModal(
+      matchOver ? "Match Complete!" : "Hand Scoring Summary",
+      summaryHTML,
+      matchOver ? "Start New Match" : "Deal Next Hand",
+      () => {
+        if (matchOver) {
+          state.scores = { us: 0, them: 0 };
+          state.dealer = 3;
+        }
+        startNewHand();
+      }
+    );
+  }
+
+  // =========================================================================
+  // UI RENDERING
+  // =========================================================================
+  function renderCardHTML(card, isPlayable, isSelected, isMini = false) {
+    const meta = SUIT_META[card.suit];
+    const pt = CARD_POINTS[card.rank];
+    const classes = [
+      "card",
+      meta.color,
+      isMini ? "mini" : "",
+      isSelected ? "selected" : "",
+      !isMini && isPlayable ? "playable" : "",
+      !isMini && !isPlayable ? "disabled" : ""
+    ].join(" ");
+
+    return `
+      <div class="${classes}">
+        <div class="corner">
+          <span>${card.rank}</span>
+          <span>${meta.symbol}</span>
+        </div>
+        <div class="center-pip">${meta.symbol}</div>
+        ${pt > 0 ? `<div class="pt-badge">+${pt}</div>` : ""}
+      </div>
+    `;
+  }
+
+  function updateUI() {
+    elScoreUs.textContent = state.scores.us;
+    elScoreThem.textContent = state.scores.them;
+
+    const contractStr = state.bid.winner !== -1
+      ? `${SEAT_NAMES[state.bid.winner].split(" ")[0]} (${state.bid.high})`
+      : "—";
+    const trumpStr = state.trump
+      ? `${SUIT_META[state.trump].name} ${SUIT_META[state.trump].symbol}`
+      : "—";
+    elContract.textContent = `Contract: ${contractStr} | Trump: ${trumpStr}`;
+
+    // Update seat cards & meld readouts
+    for (let i = 1; i <= 3; i++) {
+      const seatEl = document.getElementById(`seat-${SEAT_IDS[i]}`);
+      const metaEl = document.getElementById(`meta-${SEAT_IDS[i]}`);
+      const isTurn =
+        (state.phase === "BIDDING" && state.bid.turn === i) ||
+        (state.phase === "TRICK_PLAY" && state.turn === i);
+      seatEl.classList.toggle("active-turn", isTurn);
+      const meldTxt = state.melds[i] ? `${state.melds[i].total} pts` : "—";
+      metaEl.textContent = `Cards: ${state.hands[i].length} | Meld: ${meldTxt}`;
+    }
+
+    // Update Player Hand Header & Trick Counters
+    const estMeld = state.melds[0]
+      ? state.melds[0].total
+      : estimateBestTrumpAndBid(state.hands[0]).bestMeld;
+    elHandInfo.textContent = `Your Hand (${state.hands[0].length} cards) — ${state.melds[0] ? "Declared" : "Est."} Meld: ${estMeld}`;
+    elTrickPtsInfo.textContent = `Hand Trick Pts — US: ${state.trickPts.us} | THEM: ${state.trickPts.them} (Trick ${state.trickNumber}/20)`;
+
+    // Center Banner & Action Box
+    elActionBox.innerHTML = "";
+
+    if (state.phase === "BIDDING") {
+      const lastAction = state.bid.history[state.bid.history.length - 1] || "Opening Bid (Min 50)";
+      elBanner.textContent = `Bidding — ${lastAction}`;
+
+      if (state.bid.turn === 0 && !state.bid.passed[0]) {
+        const minNext = nextBidAmount(state.bid.high);
+        const step = minNext < 60 ? 1 : 5;
+        const bids = [minNext, minNext + step, minNext + step * 2];
+
+        for (const b of bids) {
+          const btn = document.createElement("button");
+          btn.className = "primary";
+          btn.textContent = `Bid ${b}`;
+          btn.onclick = () => submitBid(0, b);
+          elActionBox.appendChild(btn);
+        }
+        const passBtn = document.createElement("button");
+        passBtn.textContent = "Pass";
+        passBtn.onclick = () => submitBid(0, "PASS");
+        elActionBox.appendChild(passBtn);
+      } else {
+        elActionBox.innerHTML = `<span>Waiting for ${SEAT_NAMES[state.bid.turn]} to bid...</span>`;
+      }
+    } else if (state.phase === "TRUMP_SELECT") {
+      elBanner.textContent = `${SEAT_NAMES[state.bid.winner]} won the bid at ${state.bid.high}!`;
+      if (state.bid.winner === 0) {
+        elActionBox.innerHTML = `<span>Choose Trump Suit:</span>`;
+        for (const s of SUITS) {
+          const btn = document.createElement("button");
+          btn.className = "primary";
+          btn.textContent = `${SUIT_META[s].name} ${SUIT_META[s].symbol}`;
+          btn.onclick = () => selectTrump(s);
+          elActionBox.appendChild(btn);
+        }
+      } else {
+        elActionBox.innerHTML = `<span>${SEAT_NAMES[state.bid.winner]} is selecting trump...</span>`;
+      }
+    } else if (state.phase === "PASS_TO_BIDDER") {
+      const partner = (state.bid.winner + 2) % 4;
+      elBanner.textContent = `Passing Phase: ${SEAT_NAMES[partner]} passes 4 cards to ${SEAT_NAMES[state.bid.winner]}`;
+      if (partner === 0) {
+        const count = state.selectedIndices.size;
+        const btn = document.createElement("button");
+        btn.className = "primary";
+        btn.disabled = count !== 4;
+        btn.textContent = `Pass 4 Selected Cards to Partner (${count}/4)`;
+        btn.onclick = () => executePass(0, 2, [...state.selectedIndices], "PASS_BACK");
+        elActionBox.appendChild(btn);
+      } else {
+        elActionBox.innerHTML = `<span>Partner is selecting 4 cards to pass...</span>`;
+      }
+    } else if (state.phase === "PASS_BACK") {
+      const partner = (state.bid.winner + 2) % 4;
+      elBanner.textContent = `Passing Phase: ${SEAT_NAMES[state.bid.winner]} passes 4 cards back to ${SEAT_NAMES[partner]}`;
+      if (state.bid.winner === 0) {
+        const count = state.selectedIndices.size;
+        const btn = document.createElement("button");
+        btn.className = "primary";
+        btn.disabled = count !== 4;
+        btn.textContent = `Pass 4 Selected Cards Back (${count}/4)`;
+        btn.onclick = () => executePass(0, 2, [...state.selectedIndices], "MELD_SHOW");
+        elActionBox.appendChild(btn);
+      } else {
+        elActionBox.innerHTML = `<span>${SEAT_NAMES[state.bid.winner]} is returning 4 cards...</span>`;
+      }
+    } else if (state.phase === "TRICK_PLAY") {
+      elBanner.textContent =
+        state.turn === 0
+          ? "Your Turn — Play a highlighted card"
+          : `Trick ${state.trickNumber}/20 — ${SEAT_NAMES[state.turn]}'s turn`;
+      elActionBox.innerHTML = `<span>Trump: <strong>${SUIT_META[state.trump].name} ${SUIT_META[state.trump].symbol}</strong> | Need &ge;20 meld to save tricks</span>`;
+    }
+
+    // Render Player Hand
+    const legalSet =
+      state.phase === "TRICK_PLAY" && state.turn === 0
+        ? new Set(getLegalCardIndices(state.hands[0], state.trick, state.trump))
+        : null;
+
+    const isSelectingPass =
+      (state.phase === "PASS_TO_BIDDER" && (state.bid.winner + 2) % 4 === 0) ||
+      (state.phase === "PASS_BACK" && state.bid.winner === 0);
+
+    elHandCards.innerHTML = "";
+    state.hands[0].forEach((card, idx) => {
+      const playable = isSelectingPass || (legalSet && legalSet.has(idx));
+      const selected = state.selectedIndices.has(idx);
+      const wrapper = document.createElement("div");
+      wrapper.innerHTML = renderCardHTML(card, playable, selected, false);
+      const cardEl = wrapper.firstElementChild;
+
+      if (playable) {
+        cardEl.addEventListener("click", () => {
+          if (isSelectingPass) {
+            if (state.selectedIndices.has(idx)) {
+              state.selectedIndices.delete(idx);
+            } else if (state.selectedIndices.size < 4) {
+              state.selectedIndices.add(idx);
+            }
+            updateUI();
+          } else if (state.phase === "TRICK_PLAY" && state.turn === 0) {
+            playCardFromHand(0, idx);
+          }
+        });
+      }
+      elHandCards.appendChild(cardEl);
+    });
+  }
+
+  // Boot first hand
+  startNewHand();
+})();
+</script>
+</body>
+</html>
