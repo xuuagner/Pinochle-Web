@@ -1,0 +1,17 @@
+{
+  "name": "pinochle-web",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Double-Deck Pinochle — Full v1 browser game",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "vite": "^6.3.5",
+    "vitest": "^3.2.4"
+  }
+}
