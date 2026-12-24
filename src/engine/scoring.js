@@ -1,3 +1,5 @@
+export { MAX_TRICK_POINTS, autoSetCheck, tricksNeededToMakeBid } from "../game/scoring.js";
+
 /**
  * Apply a save rule to one team's meld and trick points.
  * @param {number} meld

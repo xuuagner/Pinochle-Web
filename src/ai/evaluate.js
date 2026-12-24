@@ -1,6 +1,7 @@
 import { CARD_POINTS, RANK_POWER, SUITS } from "../engine/constants.js";
 import { countBySuitRank } from "../engine/deck.js";
 import { bestTrumpForHand, evaluateMeld } from "../engine/meld.js";
+import { findMarriages } from "../engine/trump.js";
 
 export function evaluateHandStrength(hand, trump) {
   const meld = evaluateMeld(hand, trump);
@@ -39,11 +40,15 @@ export function evaluateHandStrength(hand, trump) {
 }
 
 export function bestSuitEvaluation(hand) {
+  const marriageSuits = new Set(findMarriages(hand).map((m) => m.suit));
   let best = null;
+  let bestScore = -Infinity;
   for (const suit of SUITS) {
     const ev = evaluateHandStrength(hand, suit);
-    if (!best || ev.totalEst > best.totalEst || (ev.totalEst === best.totalEst && ev.meld > best.meld)) {
+    const score = ev.totalEst + (marriageSuits.has(suit) ? 5 : 0);
+    if (!best || score > bestScore || (score === bestScore && ev.meld > best.meld)) {
       best = ev;
+      bestScore = score;
     }
   }
   return best;

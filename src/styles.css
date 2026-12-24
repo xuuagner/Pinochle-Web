@@ -341,6 +341,39 @@ button.ghost {
   color: #d6c7a1;
 }
 
+#trump-laydown {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.32);
+  border: 1px solid rgba(232, 197, 71, 0.45);
+}
+
+#trump-laydown[hidden] { display: none; }
+
+#trump-laydown .laydown-label {
+  font-family: "Segoe UI", system-ui, sans-serif;
+  font-size: 12px;
+  color: var(--gold);
+  font-weight: 700;
+}
+
+#trump-laydown .laydown-cards {
+  display: flex;
+  gap: 8px;
+}
+
+.autoset-banner {
+  background: rgba(127, 29, 29, 0.35);
+  border: 1px solid rgba(248, 113, 113, 0.55);
+  border-radius: 8px;
+  padding: 8px 10px;
+  margin-bottom: 8px;
+}
+
 #trick-grid {
   display: grid;
   grid-template-columns: var(--card-w) var(--card-w) var(--card-w);

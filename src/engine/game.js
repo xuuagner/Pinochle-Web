@@ -1,17 +1,17 @@
 import { chooseAiBid, chooseAiTrump } from "../ai/bidding.js";
-import { chooseBidderReturn, choosePartnerPass } from "../ai/passing.js";
 import { chooseAiPlay } from "../ai/play.js";
 import { bestSuitEvaluation } from "../ai/evaluate.js";
+import { autoSetCheck } from "../game/scoring.js";
 import {
   DEFAULT_SETTINGS,
   SEAT_FULL,
-  partnerOf,
   teamKey
 } from "./constants.js";
 import { buildDoubleDeck, dealHands, sortHand } from "./deck.js";
 import { getLegalCardIndices, getTrickWinner } from "./legality.js";
 import { evaluateMeld } from "./meld.js";
 import { resolveMatchWinner, scoreHand, trickPoints } from "./scoring.js";
+import { findMarriages, marriagePair } from "./trump.js";
 
 function cloneSettings(settings) {
   return { ...DEFAULT_SETTINGS, ...settings };
@@ -25,9 +25,11 @@ export function createGame(initialSettings = {}) {
     dealer: 3,
     phase: "IDLE",
     hands: [[], [], [], []],
+    kitty: [],
     melds: [null, null, null, null],
     bid: emptyBid(50),
     trump: null,
+    trumpDeclaration: null,
     selectedIds: new Set(),
     trick: [],
     lastTrick: null,
@@ -38,8 +40,8 @@ export function createGame(initialSettings = {}) {
     playedCards: [],
     handResult: null,
     matchResult: null,
-    dealNonce: 0,
-    passFlash: null
+    autoSet: null,
+    dealNonce: 0
   };
 
   function emptyBid(minBid) {
@@ -82,7 +84,9 @@ export function createGame(initialSettings = {}) {
       sortHand(state.hands[i]);
       state.melds[i] = null;
     }
+    state.kitty = [];
     state.trump = null;
+    state.trumpDeclaration = null;
     state.selectedIds = new Set();
     state.trick = [];
     state.lastTrick = null;
@@ -90,7 +94,7 @@ export function createGame(initialSettings = {}) {
     state.trickPts = { us: 0, them: 0 };
     state.playedCards = [];
     state.handResult = null;
-    state.passFlash = null;
+    state.autoSet = null;
     state.dealNonce += 1;
 
     const firstBidder = (state.dealer + 1) % 4;
@@ -148,72 +152,68 @@ export function createGame(initialSettings = {}) {
     state.phase = "TRUMP_SELECT";
   }
 
-  function selectTrump(suit) {
+  function marriagesFor(seat) {
+    return findMarriages(state.hands[seat] || []);
+  }
+
+  function declareTrump(suit) {
     if (state.phase !== "TRUMP_SELECT") return false;
     if (!["S", "H", "C", "D"].includes(suit)) return false;
+    const winner = state.bid.winner;
+    const hand = state.hands[winner];
+    const marriages = findMarriages(hand);
+    if (marriages.length > 0 && !marriages.some((m) => m.suit === suit)) {
+      return false;
+    }
+    const pair = marriages.length > 0 ? marriagePair(hand, suit) : null;
     state.trump = suit;
+    state.trumpDeclaration = {
+      seat: winner,
+      suit,
+      fromMarriage: Boolean(pair),
+      cards: pair ? pair.map((c) => ({ ...c })) : []
+    };
     for (let i = 0; i < 4; i++) sortHand(state.hands[i], state.trump);
-    state.phase = "PASS_TO_BIDDER";
-    state.selectedIds = new Set();
+    scoreMelds();
     return true;
-  }
-
-  function toggleSelect(cardId) {
-    const hand = state.hands[0];
-    if (!hand.some((c) => c.id === cardId)) return;
-    if (state.selectedIds.has(cardId)) state.selectedIds.delete(cardId);
-    else if (state.selectedIds.size < 4) state.selectedIds.add(cardId);
-  }
-
-  function executePass(fromSeat, toSeat, indices, nextPhase) {
-    const sorted = [...indices].sort((a, b) => b - a);
-    const moved = [];
-    for (const idx of sorted) {
-      moved.push(state.hands[fromSeat].splice(idx, 1)[0]);
-    }
-    state.hands[toSeat].push(...moved);
-    sortHand(state.hands[fromSeat], state.trump);
-    sortHand(state.hands[toSeat], state.trump);
-    state.selectedIds = new Set();
-    state.passFlash = { fromSeat, toSeat, cards: moved };
-    if (nextPhase === "MELD_SHOW") {
-      scoreMelds();
-    } else {
-      state.phase = nextPhase;
-    }
-  }
-
-  function confirmHumanPass() {
-    if (state.selectedIds.size !== 4) return false;
-    const hand = state.hands[0];
-    const indices = hand
-      .map((c, idx) => (state.selectedIds.has(c.id) ? idx : -1))
-      .filter((idx) => idx >= 0);
-    if (indices.length !== 4) return false;
-
-    if (state.phase === "PASS_TO_BIDDER" && partnerOf(state.bid.winner) === 0) {
-      executePass(0, state.bid.winner, indices, "PASS_BACK");
-      return true;
-    }
-    if (state.phase === "PASS_BACK" && state.bid.winner === 0) {
-      executePass(0, 2, indices, "MELD_SHOW");
-      return true;
-    }
-    return false;
   }
 
   function scoreMelds() {
     for (let i = 0; i < 4; i++) {
       state.melds[i] = evaluateMeld(state.hands[i], state.trump);
     }
-    state.phase = "MELD_SHOW";
     state.leadSeat = state.bid.winner;
     state.turn = state.bid.winner;
+    const bidderIsUs = state.bid.winner % 2 === 0;
+    const teamMeld = bidderIsUs
+      ? state.melds[0].total + state.melds[2].total
+      : state.melds[1].total + state.melds[3].total;
+    state.autoSet = autoSetCheck({
+      bid: state.bid.high,
+      teamMeld,
+      saveRule: state.settings.saveRule
+    });
+    state.phase = "MELD_SHOW";
   }
 
   function startTrickPlay() {
-    if (state.phase !== "MELD_SHOW") return;
+    if (state.phase !== "MELD_SHOW") return false;
+    if (state.autoSet?.autoSet) {
+      applyAutoSet();
+      return false;
+    }
     state.phase = "TRICK_PLAY";
+    return true;
+  }
+
+  function applyAutoSet() {
+    state.trickPts = { us: 0, them: 0 };
+    finishHand();
+    if (state.handResult) {
+      state.handResult.autoSet = state.autoSet;
+      state.handResult.outcome = "auto-set";
+      state.handResult.made = false;
+    }
   }
 
   function legalFor(seat) {
@@ -280,6 +280,17 @@ export function createGame(initialSettings = {}) {
       bidderIsUs,
       saveRule: state.settings.saveRule
     });
+    if (state.autoSet?.autoSet) {
+      if (bidderIsUs) {
+        scored.usDelta = -state.bid.high;
+        scored.made = false;
+        scored.outcome = "auto-set";
+      } else {
+        scored.themDelta = -state.bid.high;
+        scored.made = false;
+        scored.outcome = "auto-set";
+      }
+    }
     state.scores.us += scored.usDelta;
     state.scores.them += scored.themDelta;
     const match = resolveMatchWinner({
@@ -296,7 +307,8 @@ export function createGame(initialSettings = {}) {
       themTricks: state.trickPts.them,
       bidAmount: state.bid.high,
       bidderIsUs,
-      bidderSeat: state.bid.winner
+      bidderSeat: state.bid.winner,
+      autoSet: state.autoSet?.autoSet ? state.autoSet : null
     };
     state.matchResult = match.over ? match : null;
     state.phase = match.over ? "MATCH_OVER" : "HAND_OVER";
@@ -324,22 +336,8 @@ export function createGame(initialSettings = {}) {
     }
     if (state.phase === "TRUMP_SELECT" && state.bid.winner !== 0) {
       const suit = chooseAiTrump(state.hands[state.bid.winner]);
-      selectTrump(suit);
+      declareTrump(suit);
       return { type: "trump", suit };
-    }
-    if (state.phase === "PASS_TO_BIDDER") {
-      const partner = partnerOf(state.bid.winner);
-      if (partner !== 0) {
-        const indices = choosePartnerPass(state.hands[partner], state.hands[state.bid.winner], state.trump);
-        executePass(partner, state.bid.winner, indices, "PASS_BACK");
-        return { type: "pass", from: partner };
-      }
-    }
-    if (state.phase === "PASS_BACK" && state.bid.winner !== 0) {
-      const bidder = state.bid.winner;
-      const indices = chooseBidderReturn(state.hands[bidder], state.trump);
-      executePass(bidder, partnerOf(bidder), indices, "MELD_SHOW");
-      return { type: "return", from: bidder };
     }
     if (state.phase === "TRICK_PLAY" && state.turn !== 0) {
       const seat = state.turn;
@@ -370,10 +368,11 @@ export function createGame(initialSettings = {}) {
     startHand,
     finishDealing,
     submitBid,
-    selectTrump,
-    toggleSelect,
-    confirmHumanPass,
+    declareTrump,
+    selectTrump: declareTrump,
+    marriagesFor,
     startTrickPlay,
+    applyAutoSet,
     playCard,
     playCardById,
     resolveTrick,

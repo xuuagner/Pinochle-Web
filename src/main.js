@@ -7,9 +7,9 @@ import {
   SEAT_IDS,
   SEAT_NAMES,
   SUIT_META,
-  SUITS,
-  partnerOf
+  SUITS
 } from "./engine/constants.js";
+import { MAX_TRICK_POINTS } from "./game/scoring.js";
 import { sfx, setMuted } from "./ui/audio.js";
 import { loadSettings, loadStats, resetStats, saveSettings, saveStats, winRate } from "./ui/storage.js";
 
@@ -94,7 +94,7 @@ function hideModal() {
 }
 
 function meldHTML() {
-  if (!state.melds[0]) return "<p>Meld is declared after the 4-card pass.</p>";
+  if (!state.melds[0]) return "<p>Meld is declared after trump is named.</p>";
   const usMeld = teamMeld("us");
   const themMeld = teamMeld("them");
   const saveNote = (meld, tricks) => {
@@ -133,10 +133,12 @@ function meldHTML() {
 function rulesHTML() {
   return `
     <div class="rules-block">
-      <p><strong>Deck:</strong> 80 cards — four copies of A, 10, K, Q, J in every suit. Each player is dealt 20.</p>
-      <p><strong>Auction:</strong> Minimum bid is ${state.settings.minBid}. If everyone passes, the dealer takes the minimum. The winner names trump.</p>
-      <p><strong>Pass:</strong> Bidder's partner passes 4 cards to the bidder; the bidder returns 4 cards. Then meld is declared.</p>
-      <p><strong>Counters:</strong> Every Ace, 10, and King is 1 point (48). Last trick is worth 2. Total 50 trick points.</p>
+      <p><strong>Deck:</strong> 80 cards — four copies of A, 10, K, Q, J in every suit. All 80 cards are dealt evenly: 20 to each player. There is no kitty or widow.</p>
+      <p><strong>Auction:</strong> Minimum bid is ${state.settings.minBid}. Players may bid even with no marriage in hand. If everyone passes, the dealer takes the minimum.</p>
+      <p><strong>Trump:</strong> The bid winner declares trump by laying down their first marriage (King + Queen of the same suit). If they hold more than one marriage, they choose which K+Q to lay down first. If they hold no marriage, they name a trump suit with no lay-down. The laid-down marriage still counts once in meld.</p>
+      <p><strong>No passing:</strong> There is no 4-card pass. After trump, meld is scored from the original 20-card hands.</p>
+      <p><strong>Auto-set:</strong> After meld, if the bidding team cannot cover <code>bid − team meld</code> with the ${MAX_TRICK_POINTS} available trick points, or cannot meet the active save rule, they are set immediately for −bid.</p>
+      <p><strong>Counters:</strong> Every Ace, 10, and King is 1 point (48). Last trick is worth 2. Total ${MAX_TRICK_POINTS} trick points.</p>
       <p><strong>Match:</strong> First partnership to ${state.settings.matchTarget} wins. If both cross on the same hand, the bidding team wins.</p>
     </div>
     <div class="rules-block">
@@ -185,9 +187,18 @@ function lastTrickHTML() {
 function handSummaryHTML() {
   const r = state.handResult;
   const bidder = r.bidderIsUs ? "US" : "THEM";
-  const madeText = r.made
-    ? `${bidder} made the ${r.bidAmount} bid.`
-    : `${bidder} was set on the ${r.bidAmount} bid.`;
+  const madeText = r.autoSet
+    ? `${bidder} was automatically set on the ${r.bidAmount} bid.`
+    : r.made
+      ? `${bidder} made the ${r.bidAmount} bid.`
+      : `${bidder} was set on the ${r.bidAmount} bid.`;
+  const autoSetBlock = r.autoSet
+    ? `<div class="autoset-banner">
+        <p><strong>Automatic set.</strong> ${r.autoSet.detail}</p>
+        <p>Bid <strong>${r.bidAmount}</strong> · Bidding-team meld <strong>${r.bidderIsUs ? r.usMeld : r.themMeld}</strong> · Trick points needed <strong>${r.autoSet.needed}</strong> · Max available <strong>${r.autoSet.maxTrickPoints}</strong>.</p>
+        <p>Penalty: <strong>−${r.bidAmount}</strong>. Defenders keep meld according to the active save rule.</p>
+      </div>`
+    : "";
   const saveLine = (side, meld, tricks) => {
     if (state.settings.saveRule === "meld-saves-tricks") {
       return side.saved ? "meld saved tricks" : "meld under 20 — tricks wiped";
@@ -205,6 +216,7 @@ function handSummaryHTML() {
         : `<p class="badge-nosave"><strong>THEM wins the match.</strong></p>`;
   }
   return `
+    ${autoSetBlock}
     <p style="color:var(--gold);font-weight:700;">${madeText}</p>
     <div class="meld-list">
       <p><strong>US</strong> meld ${r.usMeld}, tricks ${r.usTricks} → counted ${r.us.effectiveMeld} + ${r.us.effectiveTricks} (${saveLine(r.us)})</p>
@@ -242,9 +254,7 @@ function renderSeats() {
     const active =
       (state.phase === "BIDDING" && state.bid.turn === i) ||
       (state.phase === "TRICK_PLAY" && state.turn === i) ||
-      (state.phase === "TRUMP_SELECT" && state.bid.winner === i) ||
-      (state.phase === "PASS_TO_BIDDER" && partnerOf(state.bid.winner) === i) ||
-      (state.phase === "PASS_BACK" && state.bid.winner === i);
+      (state.phase === "TRUMP_SELECT" && state.bid.winner === i);
     seatEl.classList.toggle("active-turn", active);
     document.getElementById(`meta-${id}`).textContent = `${state.hands[i].length} cards`;
     document.getElementById(`badges-${id}`).innerHTML = seatBadges(i);
@@ -279,9 +289,6 @@ function groupedHand(hand) {
 function renderHand() {
   const legal =
     state.phase === "TRICK_PLAY" && state.turn === 0 ? new Set(game.legalFor(0)) : null;
-  const selecting =
-    (state.phase === "PASS_TO_BIDDER" && partnerOf(state.bid.winner) === 0) ||
-    (state.phase === "PASS_BACK" && state.bid.winner === 0);
   const dealing = state.phase === "DEALING" && state.dealNonce !== lastDealNonce;
 
   els.hand.innerHTML = "";
@@ -290,7 +297,7 @@ function renderHand() {
     wrap.className = "suit-group";
     wrap.dataset.suit = group.suit;
     group.cards.forEach(({ card, idx }, n) => {
-      const playable = selecting || (legal && legal.has(idx));
+      const playable = Boolean(legal && legal.has(idx));
       const illegal = Boolean(legal && !legal.has(idx));
       const node = cardEl(card, {
         playable,
@@ -303,11 +310,7 @@ function renderHand() {
       if (playable) {
         node.addEventListener("click", () => {
           sfx.unlock();
-          if (selecting) {
-            game.toggleSelect(card.id);
-            sfx.cardFlick();
-            render();
-          } else if (state.phase === "TRICK_PLAY" && state.turn === 0) {
+          if (state.phase === "TRICK_PLAY" && state.turn === 0) {
             if (game.playCardById(0, card.id)) {
               sfx.cardFlick();
               render();
@@ -408,67 +411,44 @@ function renderActions() {
     return;
   }
   if (state.phase === "TRUMP_SELECT") {
+    const marriages = game.marriagesFor(state.bid.winner);
     els.banner.textContent = `${SEAT_FULL[state.bid.winner]} won the bid at ${state.bid.high}`;
     if (state.bid.winner === 0) {
-      els.action.innerHTML = "<span>Name trump:</span>";
-      for (const s of SUITS) {
-        const btn = document.createElement("button");
-        btn.className = "primary";
-        btn.type = "button";
-        btn.textContent = `${SUIT_META[s].name} ${SUIT_META[s].symbol}`;
-        btn.addEventListener("click", () => {
-          game.selectTrump(s);
-          sfx.bidChime();
-          render();
-          schedule();
-        });
-        els.action.appendChild(btn);
+      if (marriages.length) {
+        els.action.innerHTML = "<span>Lay down your first marriage to declare trump:</span>";
+        for (const m of marriages) {
+          const btn = document.createElement("button");
+          btn.className = "primary";
+          btn.type = "button";
+          btn.textContent = `K${SUIT_META[m.suit].symbol} Q${SUIT_META[m.suit].symbol} · ${SUIT_META[m.suit].name}`;
+          btn.addEventListener("click", () => {
+            game.declareTrump(m.suit);
+            sfx.bidChime();
+            render();
+            schedule();
+          });
+          els.action.appendChild(btn);
+        }
+      } else {
+        els.action.innerHTML = "<span>No marriage in hand — name trump:</span>";
+        for (const s of SUITS) {
+          const btn = document.createElement("button");
+          btn.className = "primary";
+          btn.type = "button";
+          btn.textContent = `${SUIT_META[s].name} ${SUIT_META[s].symbol}`;
+          btn.addEventListener("click", () => {
+            game.declareTrump(s);
+            sfx.bidChime();
+            render();
+            schedule();
+          });
+          els.action.appendChild(btn);
+        }
       }
     } else {
-      els.action.innerHTML = `<span>${SEAT_FULL[state.bid.winner]} is naming trump…</span>`;
-    }
-    return;
-  }
-  if (state.phase === "PASS_TO_BIDDER") {
-    const partner = partnerOf(state.bid.winner);
-    els.banner.textContent = `${SEAT_FULL[partner]} passes 4 cards to ${SEAT_FULL[state.bid.winner]}`;
-    if (partner === 0) {
-      const btn = document.createElement("button");
-      btn.className = "primary";
-      btn.type = "button";
-      btn.disabled = state.selectedIds.size !== 4;
-      btn.textContent = `Pass 4 cards to partner (${state.selectedIds.size}/4)`;
-      btn.addEventListener("click", () => {
-        if (game.confirmHumanPass()) {
-          sfx.pass();
-          render();
-          schedule();
-        }
-      });
-      els.action.appendChild(btn);
-    } else {
-      els.action.innerHTML = "<span>Partner is choosing 4 cards to pass…</span>";
-    }
-    return;
-  }
-  if (state.phase === "PASS_BACK") {
-    els.banner.textContent = `${SEAT_FULL[state.bid.winner]} returns 4 cards to partner`;
-    if (state.bid.winner === 0) {
-      const btn = document.createElement("button");
-      btn.className = "primary";
-      btn.type = "button";
-      btn.disabled = state.selectedIds.size !== 4;
-      btn.textContent = `Return 4 cards (${state.selectedIds.size}/4)`;
-      btn.addEventListener("click", () => {
-        if (game.confirmHumanPass()) {
-          sfx.pass();
-          render();
-          schedule();
-        }
-      });
-      els.action.appendChild(btn);
-    } else {
-      els.action.innerHTML = `<span>${SEAT_FULL[state.bid.winner]} is returning 4 cards…</span>`;
+      els.action.innerHTML = marriages.length
+        ? `<span>${SEAT_FULL[state.bid.winner]} is laying down a marriage to declare trump…</span>`
+        : `<span>${SEAT_FULL[state.bid.winner]} has no marriage and is naming trump…</span>`;
     }
     return;
   }
@@ -506,9 +486,27 @@ function render() {
   els.muteBtn.textContent = settings.muted ? "Sound Off" : "Sound On";
   els.muteBtn.setAttribute("aria-pressed", settings.muted ? "true" : "false");
   renderSeats();
+  renderTrumpLaydown();
   renderTrick();
   renderActions();
   renderHand();
+}
+
+function renderTrumpLaydown() {
+  const box = document.getElementById("trump-laydown");
+  const decl = state.trumpDeclaration;
+  if (!decl) {
+    box.hidden = true;
+    box.innerHTML = "";
+    return;
+  }
+  box.hidden = false;
+  if (decl.fromMarriage && decl.cards.length === 2) {
+    box.innerHTML = `<div class="laydown-label">${SEAT_FULL[decl.seat]} laid down the first marriage · Trump ${SUIT_META[decl.suit].name} ${SUIT_META[decl.suit].symbol}</div>
+      <div class="laydown-cards">${decl.cards.map((c) => cardEl(c, { mini: true }).outerHTML).join("")}</div>`;
+  } else {
+    box.innerHTML = `<div class="laydown-label">${SEAT_FULL[decl.seat]} named trump ${SUIT_META[decl.suit].name} ${SUIT_META[decl.suit].symbol} · no marriage to lay down</div>`;
+  }
 }
 
 function recordHandStats() {
@@ -527,11 +525,21 @@ function recordMatchStats() {
 }
 
 function afterMeldModal() {
+  const auto = state.autoSet?.autoSet;
   showModal(
     `Meld Declared — ${SUIT_META[state.trump].name} ${SUIT_META[state.trump].symbol}`,
-    meldHTML(),
-    "Start Trick Play",
+    meldHTML() +
+      (auto
+        ? `<div class="autoset-banner"><p><strong>Automatic set pending.</strong> ${state.autoSet.detail}</p></div>`
+        : ""),
+    auto ? "Show Auto-Set Result" : "Start Trick Play",
     () => {
+      if (auto) {
+        game.startTrickPlay();
+        render();
+        afterHandModal();
+        return;
+      }
       game.startTrickPlay();
       render();
       schedule();
@@ -549,7 +557,11 @@ function afterHandModal() {
     sfx.trickWin();
   }
   showModal(
-    state.phase === "MATCH_OVER" ? "Match Complete" : "Hand Scoring",
+    state.handResult?.autoSet
+      ? "Automatic Set"
+      : state.phase === "MATCH_OVER"
+        ? "Match Complete"
+        : "Hand Scoring",
     handSummaryHTML(),
     state.phase === "MATCH_OVER" ? "Start New Match" : "Deal Next Hand",
     () => {
@@ -594,19 +606,17 @@ function schedule() {
     return;
   }
 
-  const aiPhases = ["BIDDING", "TRUMP_SELECT", "PASS_TO_BIDDER", "PASS_BACK", "TRICK_PLAY"];
+  const aiPhases = ["BIDDING", "TRUMP_SELECT", "TRICK_PLAY"];
   if (aiPhases.includes(state.phase)) {
     const humanTurn =
       (state.phase === "BIDDING" && state.bid.turn === 0 && !state.bid.passed[0]) ||
       (state.phase === "TRUMP_SELECT" && state.bid.winner === 0) ||
-      (state.phase === "PASS_TO_BIDDER" && partnerOf(state.bid.winner) === 0) ||
-      (state.phase === "PASS_BACK" && state.bid.winner === 0) ||
       (state.phase === "TRICK_PLAY" && state.turn === 0);
     if (!humanTurn) {
       loopTimer = setTimeout(() => {
         const ev = game.runAiIfNeeded();
         if (ev?.type === "bid" && ev.action !== "PASS") sfx.bidChime();
-        if (ev?.type === "play" || ev?.type === "pass" || ev?.type === "return") sfx.cardFlick();
+        if (ev?.type === "play" || ev?.type === "trump") sfx.cardFlick();
         render();
         if (state.phase === "MELD_SHOW") afterMeldModal();
         else schedule();

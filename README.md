@@ -9,20 +9,20 @@ The original single-file prototype is preserved at [`double_deck_pinochle.html`]
 ## Features
 
 - Classic emerald felt table with mahogany and brass rails, ivory cards, trump/legal gold highlights, and muted illegal cards
-- Deal, pass, play, and trick-sweep motion, four-seat layout, active-turn glow, bid/trump badges, and a trick counter
+- Deal, play, and trick-sweep motion, four-seat layout, active-turn glow, bid/trump badges, and a trick counter
 - Last Trick, Meld Breakdown, Rules & Meld Reference, and Stats modals, plus a House Rules drawer
 - Optional Web Audio table sounds with a mute toggle saved in `localStorage`
-- Stronger AI for bidding, the 4-card partner pass, and trick play
+- Stronger AI for bidding, first-marriage trump declaration, and trick play
 - Quick human bids: **+1**, **+5**, **+10**, and **Pass**
 - House rules: match target `250` / `350` / `500`, minimum bid `50` / `52`, three save rules, and two trick-legality modes
 - Persistent stats: matches played, wins, win rate, highest hand meld, highest bid made
 
 ## How a hand plays
 
-1. Deal an 80-card double deck (A, 10, K, Q, J × 4 copies × 4 suits). Each player gets 20 cards.
-2. Bid. The winner names trump.
-3. Partner passes 4 cards to the bidder; the bidder returns 4.
-4. Meld is declared, then 20 tricks are played. Aces, 10s, and Kings are counters; last trick is worth 2.
+1. Deal an 80-card double deck (A, 10, K, Q, J × 4 copies × 4 suits). All 80 cards are dealt: 20 to each player, with no kitty.
+2. Bid. A marriage is not required to bid. The winner declares trump by laying down their first marriage (K+Q), or names a suit if they hold none.
+3. Meld is scored from the original 20-card hands. If the bid cannot be covered with the 50 available trick points, the bidding team is set immediately.
+4. Otherwise 20 tricks are played. Aces, 10s, and Kings are counters; last trick is worth 2.
 5. The bidding team must make the contract under the active save rule. First partnership to the match target wins.
 
 Default house rules match the prototype: minimum bid 50, match to 350, 20+ meld saves tricks, and strict trick play.
@@ -45,7 +45,8 @@ The production build uses `base: './'` so the same `dist/` output works at `/` a
 ## Project layout
 
 - `src/engine/` — deck, meld, trick legality, and scoring
-- `src/ai/` — bidding, passing, and trick-play AI
+- `src/ai/` — bidding, trump declaration, and trick-play AI
+- `src/game/scoring.js` — `MAX_TRICK_POINTS` and the automatic-set check
 - `src/ui/` — audio and `localStorage` helpers
 - `src/main.js` — table UI and match flow
 - `tests/` — unit tests for deck, meld, legality, and scoring
