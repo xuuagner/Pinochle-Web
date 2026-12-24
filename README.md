@@ -53,4 +53,4 @@ The production build uses `base: './'` so the same `dist/` output works at `/` a
 
 ## GitHub Pages
 
-Pushes to `main` build the Vite app and deploy `dist/` with `actions/configure-pages@v5`, `actions/upload-pages-artifact@v3`, and `actions/deploy-pages@v4`.
+Pushes to `main` build the Vite app and deploy `dist/` with `actions/configure-pages@v5`, `actions/upload-pages-artifact@v3`, and `actions/deploy-pages@v4`. The configure step uses `enablement: true` so the first deploy can turn GitHub Pages on and set the source to GitHub Actions.
