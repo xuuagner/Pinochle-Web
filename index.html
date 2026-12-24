@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1" />
+    <meta name="theme-color" content="#0d3b24" />
+    <meta name="description" content="Double-Deck Pinochle — a polished four-player browser card game." />
+    <title>Double-Deck Pinochle</title>
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="./src/styles.css" />
+  </head>
+  <body>
+    <div id="app">
+      <div class="rail rail-outer" aria-hidden="true"></div>
+      <header id="topbar">
+        <div class="brand">
+          <span class="brand-mark">♠♥</span>
+          <div>
+            <strong>Double-Deck Pinochle</strong>
+            <small>Full v1 · Partnership to <span id="target-label">350</span></small>
+          </div>
+        </div>
+        <div class="score-pills">
+          <div class="pill us"><span>US</span><b id="score-us">0</b></div>
+          <div class="pill them"><span>THEM</span><b id="score-them">0</b></div>
+        </div>
+        <div class="contract-chip" id="contract-chip">Bid — · Trump —</div>
+        <nav class="top-actions">
+          <button type="button" id="btn-last-trick" disabled>Last Trick</button>
+          <button type="button" id="btn-meld" disabled>Meld</button>
+          <button type="button" id="btn-rules">Rules</button>
+          <button type="button" id="btn-stats">Stats</button>
+          <button type="button" id="btn-settings">Settings</button>
+          <button type="button" id="btn-mute" aria-pressed="false">Sound On</button>
+          <button type="button" id="btn-new" class="primary">New Match</button>
+        </nav>
+      </header>
+
+      <main id="table">
+        <section class="seat" id="seat-north" data-seat="2">
+          <div class="seat-glow"></div>
+          <div class="avatar">N</div>
+          <div class="seat-copy">
+            <div class="seat-name">Partner</div>
+            <div class="seat-meta" id="meta-north">20 cards</div>
+          </div>
+          <div class="badges" id="badges-north"></div>
+          <div class="backs" id="backs-north" aria-hidden="true"></div>
+        </section>
+
+        <section class="seat" id="seat-west" data-seat="1">
+          <div class="seat-glow"></div>
+          <div class="avatar">W</div>
+          <div class="seat-copy">
+            <div class="seat-name">West</div>
+            <div class="seat-meta" id="meta-west">20 cards</div>
+          </div>
+          <div class="badges" id="badges-west"></div>
+          <div class="backs vertical" id="backs-west" aria-hidden="true"></div>
+        </section>
+
+        <section id="arena">
+          <div id="status-banner">Dealing the double deck…</div>
+          <div id="trick-counter">Trick 0 / 20 · US 0 · THEM 0</div>
+          <div id="trick-grid">
+            <div class="trick-slot" id="slot-north"><span>Partner</span></div>
+            <div class="trick-slot" id="slot-west"><span>West</span></div>
+            <div class="trick-slot" id="slot-east"><span>East</span></div>
+            <div class="trick-slot" id="slot-south"><span>You</span></div>
+          </div>
+          <div id="action-box"></div>
+        </section>
+
+        <section class="seat" id="seat-east" data-seat="3">
+          <div class="seat-glow"></div>
+          <div class="avatar">E</div>
+          <div class="seat-copy">
+            <div class="seat-name">East</div>
+            <div class="seat-meta" id="meta-east">20 cards</div>
+          </div>
+          <div class="badges" id="badges-east"></div>
+          <div class="backs vertical" id="backs-east" aria-hidden="true"></div>
+        </section>
+      </main>
+
+      <section id="hand-area">
+        <div id="hand-header">
+          <div>
+            <strong id="hand-title">Your Hand</strong>
+            <span id="hand-info">Est. meld 0</span>
+          </div>
+          <div class="you-badges" id="badges-south"></div>
+        </div>
+        <div id="hand-cards" aria-label="Your 20-card hand"></div>
+      </section>
+    </div>
+
+    <div id="modal-backdrop" hidden>
+      <div id="modal-card" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+        <h2 id="modal-title">Summary</h2>
+        <div id="modal-body"></div>
+        <div class="modal-actions">
+          <button type="button" id="modal-close" class="primary">Continue</button>
+        </div>
+      </div>
+    </div>
+
+    <aside id="settings-drawer" hidden>
+      <div class="drawer-panel">
+        <header>
+          <h2>House Rules</h2>
+          <button type="button" id="settings-close">Close</button>
+        </header>
+        <p class="drawer-note">Changes apply on the next hand, or immediately when they are safe.</p>
+        <label>
+          Match Target Score
+          <select id="set-target">
+            <option value="250">250</option>
+            <option value="350" selected>350 (default)</option>
+            <option value="500">500</option>
+          </select>
+        </label>
+        <label>
+          Minimum Bid
+          <select id="set-minbid">
+            <option value="50" selected>50 (default)</option>
+            <option value="52">52</option>
+          </select>
+        </label>
+        <label>
+          Save Rule
+          <select id="set-save">
+            <option value="meld-saves-tricks" selected>20+ Meld saves tricks</option>
+            <option value="tricks-save-meld">20+ Trick pts saves meld</option>
+            <option value="none">No save rule</option>
+          </select>
+        </label>
+        <label>
+          Trick Legality
+          <select id="set-legal">
+            <option value="strict" selected>Strict (must beat any lead suit)</option>
+            <option value="overtrump-only">Must over-trump only</option>
+          </select>
+        </label>
+        <label class="check">
+          <input type="checkbox" id="set-mute" />
+          Mute table sounds
+        </label>
+        <button type="button" id="settings-apply" class="primary">Save Settings</button>
+      </div>
+    </aside>
+
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>
