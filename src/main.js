@@ -33,6 +33,9 @@ const els = {
   lastTrickBtn: document.getElementById("btn-last-trick"),
   meldBtn: document.getElementById("btn-meld"),
   muteBtn: document.getElementById("btn-mute"),
+  muteMenuBtn: document.getElementById("btn-mute-menu"),
+  menuBtn: document.getElementById("btn-menu"),
+  menuPanel: document.getElementById("top-menu-panel"),
   modal: document.getElementById("modal-backdrop"),
   modalTitle: document.getElementById("modal-title"),
   modalBody: document.getElementById("modal-body"),
@@ -292,11 +295,12 @@ function renderHand() {
   const dealing = state.phase === "DEALING" && state.dealNonce !== lastDealNonce;
 
   els.hand.innerHTML = "";
+  let handZ = 1;
   groupedHand(state.hands[0]).forEach((group) => {
     const wrap = document.createElement("div");
     wrap.className = "suit-group";
     wrap.dataset.suit = group.suit;
-    group.cards.forEach(({ card, idx }, n) => {
+    group.cards.forEach(({ card, idx }) => {
       const playable = Boolean(legal && legal.has(idx));
       const illegal = Boolean(legal && !legal.has(idx));
       const node = cardEl(card, {
@@ -306,7 +310,7 @@ function renderHand() {
         anim: dealing ? "dealing" : ""
       });
       if (dealing) node.style.animationDelay = `${idx * 28}ms`;
-      node.style.zIndex = String(n + 1);
+      node.style.zIndex = String(handZ++);
       if (playable) {
         node.addEventListener("click", () => {
           sfx.unlock();
@@ -327,35 +331,51 @@ function renderHand() {
   fitHandLayout();
 }
 
+function resetHandLayout(area) {
+  area.classList.remove("hand-fan");
+  area.style.gap = "";
+  for (const group of area.querySelectorAll(".suit-group")) {
+    group.style.marginLeft = "";
+    for (const card of group.querySelectorAll(".card")) {
+      card.style.marginLeft = "";
+    }
+  }
+}
+
 function fitHandLayout() {
   const area = els.hand;
   const groups = [...area.querySelectorAll(".suit-group")];
-  if (!groups.length) return;
-  const avail = area.clientWidth;
-  for (const group of groups) {
-    const cards = [...group.querySelectorAll(".card")];
-    cards.forEach((card, i) => {
-      card.style.marginLeft = i === 0 ? "0px" : "";
+  const cards = [...area.querySelectorAll(".card")];
+  if (!groups.length || !cards.length) return;
+
+  resetHandLayout(area);
+
+  const styles = getComputedStyle(area);
+  const avail =
+    area.clientWidth - parseFloat(styles.paddingLeft || "0") - parseFloat(styles.paddingRight || "0");
+  if (avail <= 0) return;
+  if (area.scrollWidth <= area.clientWidth + 1) return;
+
+  const cardW = cards[0].offsetWidth;
+  const n = cards.length;
+  const minPeek = Math.max(12, Math.round(cardW * 0.34));
+  let suitGap = groups.length > 1 ? 4 : 0;
+  let step = (avail - cardW - suitGap * (groups.length - 1)) / Math.max(1, n - 1);
+  if (step < minPeek) {
+    suitGap = 0;
+    step = (avail - cardW) / Math.max(1, n - 1);
+  }
+  step = Math.max(11, step);
+
+  area.classList.add("hand-fan");
+  area.style.gap = "0px";
+  groups.forEach((group, gi) => {
+    const groupCards = [...group.querySelectorAll(".card")];
+    if (gi > 0) group.style.marginLeft = `${step - cardW + suitGap}px`;
+    groupCards.forEach((card, i) => {
+      card.style.marginLeft = i === 0 ? "0px" : `${step - cardW}px`;
     });
-    if (cards.length < 2) continue;
-    const cardW = cards[0].getBoundingClientRect().width;
-    const natural = cardW + (cards.length - 1) * cardW * 0.48;
-    if (natural > avail) {
-      const step = Math.max(14, (avail - cardW) / (cards.length - 1));
-      cards.forEach((card, i) => {
-        if (i) card.style.marginLeft = `${step - cardW}px`;
-      });
-    }
-  }
-  // If grouped suits still overflow, tighten every overlap until the row fits or wraps cleanly.
-  let guard = 0;
-  while (area.scrollWidth > area.clientWidth + 1 && guard < 12) {
-    for (const card of area.querySelectorAll(".suit-group .card:not(:first-child)")) {
-      const current = parseFloat(getComputedStyle(card).marginLeft) || 0;
-      card.style.marginLeft = `${current - 2}px`;
-    }
-    guard += 1;
-  }
+  });
 }
 
 function bidButtons() {
@@ -398,6 +418,7 @@ function bidButtons() {
 
 function renderActions() {
   els.action.innerHTML = "";
+  els.banner.classList.toggle("banner-nowrap", state.phase === "BIDDING");
   if (state.phase === "DEALING") {
     els.banner.textContent = "Dealing 20 cards to each seat…";
     els.action.innerHTML = "<span>Shuffling the double deck</span>";
@@ -483,8 +504,14 @@ function render() {
   els.handInfo.textContent = `${state.hands[0].length} cards · ${state.melds[0] ? "Meld" : "Est. meld"} ${game.estimatedMeldForHuman()}`;
   els.lastTrickBtn.disabled = !state.lastTrick;
   els.meldBtn.disabled = !state.melds[0];
-  els.muteBtn.textContent = settings.muted ? "Sound Off" : "Sound On";
-  els.muteBtn.setAttribute("aria-pressed", settings.muted ? "true" : "false");
+  const muteLabel = settings.muted ? "Sound Off" : "Sound On";
+  const mutePressed = settings.muted ? "true" : "false";
+  els.muteBtn.textContent = muteLabel;
+  els.muteBtn.setAttribute("aria-pressed", mutePressed);
+  if (els.muteMenuBtn) {
+    els.muteMenuBtn.textContent = muteLabel;
+    els.muteMenuBtn.setAttribute("aria-pressed", mutePressed);
+  }
   renderSeats();
   renderTrumpLaydown();
   renderTrick();
@@ -647,30 +674,61 @@ function fillSettingsForm() {
   document.getElementById("set-mute").checked = settings.muted;
 }
 
+function closeTopMenu() {
+  if (!els.menuPanel || !els.menuBtn) return;
+  els.menuPanel.hidden = true;
+  els.menuBtn.setAttribute("aria-expanded", "false");
+}
+
+function toggleTopMenu() {
+  if (!els.menuPanel || !els.menuBtn) return;
+  const open = els.menuPanel.hidden;
+  els.menuPanel.hidden = !open;
+  els.menuBtn.setAttribute("aria-expanded", open ? "true" : "false");
+}
+
+function openRules() {
+  closeTopMenu();
+  showModal("Rules & Meld Reference", rulesHTML(), "Close");
+}
+
+function bindStatsReset() {
+  document.getElementById("btn-reset-stats")?.addEventListener("click", () => {
+    stats = resetStats();
+    els.modalBody.innerHTML = statsHTML();
+    bindStatsReset();
+  });
+}
+
+function openStats() {
+  closeTopMenu();
+  showModal("Stats", statsHTML(), "Close");
+  bindStatsReset();
+}
+
+function openSettings() {
+  closeTopMenu();
+  fillSettingsForm();
+  els.drawer.hidden = false;
+}
+
+function toggleMute() {
+  sfx.unlock();
+  settings.muted = !settings.muted;
+  saveSettings(settings);
+  setMuted(settings.muted);
+  render();
+}
+
 document.getElementById("btn-last-trick").addEventListener("click", () => {
   showModal("Last Trick", lastTrickHTML(), "Close");
 });
 document.getElementById("btn-meld").addEventListener("click", () => {
   showModal("Meld Breakdown", meldHTML(), "Close");
 });
-document.getElementById("btn-rules").addEventListener("click", () => {
-  showModal("Rules & Meld Reference", rulesHTML(), "Close");
-});
-document.getElementById("btn-stats").addEventListener("click", () => {
-  showModal("Stats", statsHTML(), "Close");
-  document.getElementById("btn-reset-stats")?.addEventListener("click", () => {
-    stats = resetStats();
-    els.modalBody.innerHTML = statsHTML();
-    document.getElementById("btn-reset-stats")?.addEventListener("click", () => {
-      stats = resetStats();
-      els.modalBody.innerHTML = statsHTML();
-    });
-  });
-});
-document.getElementById("btn-settings").addEventListener("click", () => {
-  fillSettingsForm();
-  els.drawer.hidden = false;
-});
+document.getElementById("btn-rules").addEventListener("click", openRules);
+document.getElementById("btn-stats").addEventListener("click", openStats);
+document.getElementById("btn-settings").addEventListener("click", openSettings);
 document.getElementById("settings-close").addEventListener("click", () => {
   els.drawer.hidden = true;
 });
@@ -679,14 +737,32 @@ document.getElementById("settings-apply").addEventListener("click", () => {
   els.drawer.hidden = true;
   render();
 });
-document.getElementById("btn-mute").addEventListener("click", () => {
-  sfx.unlock();
-  settings.muted = !settings.muted;
-  saveSettings(settings);
-  setMuted(settings.muted);
-  render();
+document.getElementById("btn-mute").addEventListener("click", toggleMute);
+els.menuBtn?.addEventListener("click", (e) => {
+  e.stopPropagation();
+  toggleTopMenu();
+});
+els.menuPanel?.addEventListener("click", (e) => {
+  const action = e.target.closest("[data-menu-action]")?.dataset.menuAction;
+  if (!action) return;
+  if (action === "rules") openRules();
+  if (action === "stats") openStats();
+  if (action === "settings") openSettings();
+  if (action === "mute") {
+    toggleMute();
+    closeTopMenu();
+  }
+});
+document.addEventListener("click", (e) => {
+  if (!els.menuPanel || els.menuPanel.hidden) return;
+  if (e.target.closest("#top-menu")) return;
+  closeTopMenu();
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") closeTopMenu();
 });
 document.getElementById("btn-new").addEventListener("click", () => {
+  closeTopMenu();
   clearTimeout(loopTimer);
   modalLock = false;
   els.modal.hidden = true;
@@ -700,7 +776,13 @@ els.modal.addEventListener("click", (e) => {
 });
 
 window.addEventListener("pointerdown", () => sfx.unlock(), { once: true });
-window.addEventListener("resize", () => fitHandLayout());
+window.addEventListener("resize", () => {
+  closeTopMenu();
+  fitHandLayout();
+});
+if (typeof ResizeObserver === "function") {
+  new ResizeObserver(() => fitHandLayout()).observe(els.hand);
+}
 
 game.startMatch();
 render();

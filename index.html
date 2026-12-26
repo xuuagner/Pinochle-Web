@@ -28,10 +28,19 @@
         <nav class="top-actions">
           <button type="button" id="btn-last-trick" disabled>Last Trick</button>
           <button type="button" id="btn-meld" disabled>Meld</button>
-          <button type="button" id="btn-rules">Rules</button>
-          <button type="button" id="btn-stats">Stats</button>
-          <button type="button" id="btn-settings">Settings</button>
-          <button type="button" id="btn-mute" aria-pressed="false">Sound On</button>
+          <button type="button" id="btn-rules" class="top-wide">Rules</button>
+          <button type="button" id="btn-stats" class="top-wide">Stats</button>
+          <button type="button" id="btn-settings" class="top-wide">Settings</button>
+          <button type="button" id="btn-mute" class="top-wide" aria-pressed="false">Sound On</button>
+          <div class="top-menu" id="top-menu">
+            <button type="button" id="btn-menu" aria-expanded="false" aria-controls="top-menu-panel" aria-haspopup="true">Menu</button>
+            <div id="top-menu-panel" class="top-menu-panel" hidden role="menu">
+              <button type="button" role="menuitem" data-menu-action="rules">Rules</button>
+              <button type="button" role="menuitem" data-menu-action="stats">Stats</button>
+              <button type="button" role="menuitem" data-menu-action="settings">Settings</button>
+              <button type="button" role="menuitem" id="btn-mute-menu" data-menu-action="mute" aria-pressed="false">Sound On</button>
+            </div>
+          </div>
           <button type="button" id="btn-new" class="primary">New Match</button>
         </nav>
       </header>
