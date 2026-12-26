@@ -14,7 +14,8 @@
   --gold: #e8c547;
   --cream: #f8f1de;
   --panel: rgba(8, 22, 14, 0.82);
-  --us: #7dd3fc;
+  --us: #d5dbe3;
+  --us-bright: #eef2f6;
   --them: #fda4af;
   --shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
   --card-w: 62px;
@@ -84,7 +85,6 @@ select {
     var(--shadow);
 }
 
-#topbar,
 #table,
 #hand-area,
 #arena,
@@ -94,6 +94,8 @@ select {
 }
 
 #topbar {
+  position: relative;
+  z-index: 12;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -154,6 +156,7 @@ select {
 }
 
 .pill.us { box-shadow: inset 3px 0 0 var(--us); }
+.pill.us span { color: var(--us-bright); }
 .pill.them { box-shadow: inset 3px 0 0 var(--them); }
 .pill b { font-size: 16px; }
 
@@ -170,8 +173,39 @@ select {
 .top-actions {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 5px;
   margin-left: auto;
+}
+
+.top-menu {
+  display: none;
+  position: relative;
+}
+
+.top-menu-panel {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 24;
+  min-width: 156px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px;
+  background: linear-gradient(180deg, #1f3a28, #122418);
+  border: 1px solid rgba(201, 162, 39, 0.6);
+  border-radius: 10px;
+  box-shadow: var(--shadow);
+}
+
+.top-menu-panel[hidden] { display: none; }
+
+.top-menu-panel button {
+  width: 100%;
+  min-height: 44px;
+  text-align: left;
+  font-size: 14px;
 }
 
 button {
@@ -335,10 +369,18 @@ button.ghost {
   max-width: 100%;
 }
 
+#status-banner.banner-nowrap {
+  white-space: nowrap;
+  overflow: hidden;
+}
+
 #trick-counter {
   font-family: "Segoe UI", system-ui, sans-serif;
-  font-size: 12px;
-  color: #d6c7a1;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: #f6edd4;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7);
 }
 
 #trump-laydown {
@@ -386,14 +428,17 @@ button.ghost {
 .trick-slot {
   width: var(--card-w);
   height: var(--card-h);
-  border: 1px dashed rgba(246, 240, 226, 0.22);
+  border: 1.5px solid rgba(246, 236, 210, 0.82);
   border-radius: 8px;
   display: flex;
   align-items: center;
   justify-content: center;
-  color: rgba(246, 240, 226, 0.35);
+  color: rgba(248, 241, 222, 0.88);
+  background: rgba(0, 0, 0, 0.16);
   font-family: "Segoe UI", system-ui, sans-serif;
-  font-size: 10px;
+  font-size: 11px;
+  font-weight: 700;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55);
 }
 
 #slot-north { grid-column: 2; grid-row: 1; }
@@ -437,7 +482,7 @@ button.ghost {
 
 #hand-cards {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   justify-content: center;
   align-items: flex-end;
   gap: 8px 10px;
@@ -445,6 +490,11 @@ button.ghost {
   max-width: 100%;
   overflow: hidden;
   padding: 10px 2px 2px;
+}
+
+#hand-cards.hand-fan {
+  justify-content: flex-start;
+  gap: 0;
 }
 
 .suit-group {
@@ -519,14 +569,14 @@ button.ghost {
 .card.playable:hover,
 .card.playable:focus-visible {
   transform: translateY(-10px);
-  z-index: 3;
+  z-index: 30;
 }
 
 .card.selected {
   transform: translateY(-14px);
   border-color: #f59e0b;
   box-shadow: 0 0 14px rgba(245, 158, 11, 0.85);
-  z-index: 4;
+  z-index: 31;
 }
 
 .card.illegal {
@@ -734,6 +784,25 @@ button.ghost {
   .suit-group .card { margin-left: calc(var(--card-w) * -0.5); }
 }
 
+@media (max-width: 720px) {
+  .top-wide { display: none; }
+  .top-menu { display: block; }
+  .top-actions {
+    width: 100%;
+    margin-left: 0;
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+  .top-actions > button,
+  .top-menu > button {
+    flex: 1 1 0;
+    min-height: 44px;
+    padding: 8px 8px;
+    font-size: 13px;
+  }
+  #btn-menu { min-width: 72px; }
+}
+
 @media (max-width: 430px) {
   :root {
     --card-w: 36px;
@@ -745,8 +814,21 @@ button.ghost {
     grid-template-columns: 64px 1fr 64px;
   }
   .seat-meta { font-size: 10px; }
-  #status-banner { font-size: 11px; padding: 4px 8px; }
+  #arena { padding: 6px; gap: 6px; }
+  #status-banner {
+    font-size: 10.5px;
+    padding: 5px 8px;
+    width: 100%;
+    letter-spacing: -0.015em;
+    border-radius: 10px;
+  }
+  #trick-counter { font-size: 12px; }
   #trick-grid { gap: 4px; }
+  .trick-slot {
+    font-size: 9px;
+    letter-spacing: -0.02em;
+    padding: 0 1px;
+  }
   .suit-group .card { margin-left: calc(var(--card-w) * -0.58); }
   #hand-cards { gap: 4px 6px; padding-top: 8px; }
   .card { padding: 3px 4px; border-radius: 6px; }
@@ -754,7 +836,6 @@ button.ghost {
   .card .corner { font-size: 10px; }
   .card .pt-badge { display: none; }
   #hand-header { font-size: 11px; }
-  .top-actions { width: 100%; margin-left: 0; }
   .contract-chip { font-size: 11px; }
 }
 
